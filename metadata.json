@@ -1,0 +1,8 @@
+{
+  "name": "Như Ý Edit Studio",
+  "description": "Ứng dụng tự dựng video chuẩn Motion Studio tích hợp AI tạo ảnh anime/hoạt hình miễn phí và kiểm tra bản quyền ảnh, âm thanh, video trước khi đăng YouTube/TikTok.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

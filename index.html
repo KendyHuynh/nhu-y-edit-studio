@@ -180,8 +180,15 @@
         </button>
       </div>
 
-      <!-- Right: Studio Tools (Templates, Titles, Brand Kit, 8-Criteria Self-Check + Contact Sheet, Export) -->
+      <!-- Right: Studio Tools (AI Anime, Copyright Shield, Templates, Titles, Brand Kit, 8-Criteria Self-Check + Contact Sheet, Export) -->
       <div class="flex items-center gap-1.5 flex-wrap">
+        <button id="btnOpenAiAnime" class="px-2.5 py-1 rounded text-xs font-semibold bg-violet-600 hover:bg-violet-500 text-white shadow-sm active:scale-95 transition flex items-center gap-1" title="AI tạo ảnh Anime / Hoạt hình gốc miễn phí — tránh bản quyền YouTube & TikTok">
+          <span>✨ AI Anime</span>
+        </button>
+        <button id="btnOpenCopyrightHub" class="px-2 py-1 rounded text-xs bg-[var(--card)] border border-[var(--border)] hover:border-emerald-500 transition flex items-center gap-1" title="Luôn kiểm tra bản quyền ảnh, âm thanh & video trước khi dùng">
+          <span>🛡 Bản quyền</span>
+          <span id="copyrightHubBadge" class="px-1 rounded bg-emerald-500/20 text-emerald-400 font-mono text-[11px] font-bold">Sạch ✓</span>
+        </button>
         <button id="btnOpenTemplates" class="px-2 py-1 rounded text-xs bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] transition">Kịch bản</button>
         <button id="btnOpenTitleModal" class="px-2 py-1 rounded text-xs bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] transition">Tên &amp; tiêu đề</button>
         <button id="btnOpenBrandModal" class="px-2 py-1 rounded text-xs bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] transition hidden sm:inline-flex">Brand Kit</button>
@@ -210,8 +217,9 @@
         <div class="px-2.5 py-2 border-b border-[var(--border)] flex items-center justify-between gap-1">
           <span class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Asset &amp; Video</span>
           <div class="flex items-center gap-1">
+            <button id="btnBinAiAnime" class="px-1.5 py-1 rounded text-[11px] font-semibold bg-violet-600 hover:bg-violet-500 text-white transition" title="Tạo ảnh Anime / Hoạt hình AI miễn phí tránh bản quyền">AI Anime</button>
             <button id="btnAddMedia" class="px-2 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition">+ Thêm</button>
-            <button id="btnCreateSlide" class="px-2 py-1 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition">Slide</button>
+            <button id="btnCreateSlide" class="px-1.5 py-1 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition">Slide</button>
           </div>
         </div>
 
@@ -856,6 +864,9 @@
               <div id="expDurInfo" class="font-mono font-semibold mt-0.5">00:00</div>
             </div>
           </div>
+          <div id="exportCopyrightBanner" class="p-2.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-xs">
+            🛡 Đang kiểm tra trạng thái bản quyền YT/TikTok...
+          </div>
           <div class="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
             <button data-close-modal="modalExport" class="px-3 py-1.5 rounded bg-[var(--content)] border border-[var(--border)]">Để sau</button>
             <button id="btnStartExport" class="px-4 py-1.5 rounded bg-red-600 hover:bg-red-500 text-white font-semibold">Bắt đầu xuất video</button>
@@ -1011,11 +1022,167 @@
     </div>
   </div>
 
+  <!-- 9. AI TẠO ẢNH ANIME / HOẠT HÌNH MIỄN PHÍ (SẠCH BẢN QUYỀN YT/TIKTOK) MODAL -->
+  <div id="modalAiAnime" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-2">
+        <div>
+          <h2 class="font-bold text-sm flex items-center gap-2">
+            <span>✨ AI Tạo Ảnh Anime / Hoạt Hình Theo Yêu Cầu</span>
+            <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-mono text-[11px]">Miễn phí • Sạch BQ YT/TikTok</span>
+          </h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Vẽ nhân vật &amp; bối cảnh Anime/Hoạt hình 100% sáng tác gốc — đăng YouTube &amp; TikTok không lo dính bản quyền</p>
+        </div>
+        <button data-close-modal="modalAiAnime" class="px-2 py-1 rounded hover:bg-[var(--content)] text-xs">✕</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto flex-1 space-y-3 text-xs">
+        <div class="space-y-1.5">
+          <label for="aiAnimePromptInput" class="block font-semibold text-[var(--foreground)]">Mô tả cảnh hoặc nội dung video bạn muốn AI vẽ</label>
+          <textarea id="aiAnimePromptInput" rows="3"
+            placeholder="Ví dụ: Cô gái anime tóc ngắn ngồi bên cửa sổ mưa uống trà sữa, ánh đèn ấm áp phong cách Lofi chill..."
+            class="w-full p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs focus:outline-none focus:border-violet-500"></textarea>
+          <div id="aiAnimePresetsWrap" class="flex flex-wrap gap-1.5 pt-0.5"></div>
+        </div>
+
+        <div id="aiAnimeIpWarnBox" class="hidden p-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs">
+          🛡 <strong>Phát hiện tên nhân vật/phim có bản quyền trong mô tả:</strong> AI sẽ tự động chuyển sang sáng tác nhân vật Anime/Hoạt hình <strong>100% gốc (OC)</strong> giữ đúng cảm hứng nhưng tuyệt đối không sao chép nhân vật bản quyền để bảo vệ kênh YouTube &amp; TikTok của bạn.
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label for="aiAnimeStyleSelect" class="block text-[var(--muted-foreground)] mb-1">Phong cách hình ảnh</label>
+            <select id="aiAnimeStyleSelect" class="w-full px-2.5 py-1.5 rounded bg-[var(--content)] border border-[var(--border)] font-medium">
+              <option value="anime">Anime Nhật Bản (Cel-Shading)</option>
+              <option value="cartoon2d">Hoạt hình 2D / Chibi tươi sáng</option>
+              <option value="lofi">Lofi Anime Chill / Hoàng hôn</option>
+              <option value="manga">Truyện tranh / Manga màu</option>
+            </select>
+          </div>
+          <div>
+            <label for="aiAnimeCountSelect" class="block text-[var(--muted-foreground)] mb-1">Số lượng cảnh</label>
+            <select id="aiAnimeCountSelect" class="w-full px-2.5 py-1.5 rounded bg-[var(--content)] border border-[var(--border)] font-medium">
+              <option value="1" selected>1 Ảnh cảnh đơn</option>
+              <option value="2">2 Cảnh liên tiếp</option>
+              <option value="3">Bộ 3 cảnh kịch bản YT/TikTok</option>
+              <option value="4">Bộ 4 cảnh trọn vẹn</option>
+            </select>
+          </div>
+          <div>
+            <label for="aiAnimeAspectSelect" class="block text-[var(--muted-foreground)] mb-1">Tỉ lệ khung hình</label>
+            <select id="aiAnimeAspectSelect" class="w-full px-2.5 py-1.5 rounded bg-[var(--content)] border border-[var(--border)] font-medium">
+              <option value="16:9">16:9 Ngang (YouTube)</option>
+              <option value="9:16">9:16 Dọc (TikTok / Reels)</option>
+              <option value="1:1">1:1 Vuông (Facebook)</option>
+              <option value="4:5">4:5 Đứng (Instagram)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="aiAnimeErrorBox" class="hidden p-2.5 rounded-lg border border-red-500/40 bg-red-500/10 text-red-400 text-xs"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <span class="text-[11px] text-[var(--muted-foreground)]">Chạy bằng Gemini miễn phí (<code>gemini-4-hydrogen</code>) • Tự chuyển sang PNG HD sắc nét</span>
+          <button type="button" id="btnRunAiAnime" class="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-semibold shadow-sm active:scale-95 transition">
+            ✨ Tạo Ảnh Anime / Hoạt Hình Miễn Phí
+          </button>
+        </div>
+
+        <div id="aiAnimeLoadingBox" class="hidden p-4 rounded-lg bg-[var(--sidebar)] border border-[var(--border)] text-center space-y-1.5">
+          <div class="text-sm font-semibold text-violet-400 animate-pulse">✨ AI đang phác thảo &amp; tô màu Anime/Hoạt hình gốc...</div>
+          <div class="text-[11px] text-[var(--muted-foreground)]">Tự động loại bỏ mọi watermark, logo và nhân vật bản quyền để an toàn đăng YouTube/TikTok</div>
+        </div>
+
+        <div id="aiAnimeResultsWrap" class="hidden space-y-2.5 pt-2 border-t border-[var(--border)]">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div id="aiAnimeResultNotice" class="text-xs text-emerald-400 font-medium"></div>
+            <button type="button" id="btnAiAddAllToDeck" class="px-3 py-1 rounded bg-red-600 hover:bg-red-500 text-white font-semibold text-xs">
+              + Đưa tất cả lên Deck
+            </button>
+          </div>
+          <div id="aiAnimeResultsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+      </div>
+
+      <div class="px-4 py-2.5 border-t border-[var(--border)] flex justify-end bg-[var(--sidebar)]">
+        <button data-close-modal="modalAiAnime" class="px-4 py-1.5 rounded bg-[var(--content)] border border-[var(--border)] text-xs font-medium">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10. KHIÊN KIỂM TRA BẢN QUYỀN TRƯỚC KHI DÙNG (ẢNH / ÂM THANH / VIDEO) MODAL -->
+  <div id="modalCopyrightCheck" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-2">
+        <div>
+          <h2 class="font-bold text-sm flex items-center gap-2">
+            <span>🛡 Khiên Kiểm Tra Bản Quyền YouTube &amp; TikTok</span>
+          </h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Luôn kiểm tra watermark, nhân vật/phim bản quyền &amp; nhạc Content ID trước khi dùng Ảnh, Âm thanh và Video</p>
+        </div>
+        <button id="btnCloseCopyrightModal" class="px-2 py-1 rounded hover:bg-[var(--content)] text-xs">✕</button>
+      </div>
+
+      <!-- Tabs -->
+      <div class="px-4 pt-2 border-b border-[var(--border)] flex items-center justify-between gap-2 text-xs bg-[var(--sidebar)]">
+        <div class="flex items-center gap-1.5">
+          <button type="button" data-cp-tab="audit" class="cp-tab-btn px-3 py-1.5 rounded-t font-semibold bg-[var(--card)] border border-b-0 border-[var(--border)] text-[var(--foreground)]">Tổng kiểm tra dự án</button>
+          <button type="button" data-cp-tab="gate" class="cp-tab-btn px-3 py-1.5 rounded-t font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Cổng duyệt file nhập</button>
+        </div>
+        <label class="flex items-center gap-1.5 pb-1.5 cursor-pointer text-[11px] text-[var(--foreground)]">
+          <input id="chkAlwaysCopyrightGuard" type="checkbox" checked class="accent-emerald-500" />
+          <span>Luôn check trước khi dùng</span>
+        </label>
+      </div>
+
+      <div class="p-4 overflow-y-auto flex-1 text-xs space-y-3">
+        <!-- Tab 1: Single / Import Gate -->
+        <div id="copyrightTabGate" class="hidden">
+          <div id="copyrightGateContent" class="p-4 text-center text-[var(--muted-foreground)]">
+            Khi bạn tải Ảnh, Video hoặc Âm thanh mới vào Studio, cổng duyệt bản quyền sẽ tự động quét và hiển thị kết quả tại đây trước khi cho phép sử dụng.
+          </div>
+        </div>
+
+        <!-- Tab 2: Full Project Audit -->
+        <div id="copyrightTabAudit" class="space-y-3">
+          <div class="grid grid-cols-4 gap-2 text-center">
+            <div class="p-2 rounded-lg bg-[var(--content)] border border-[var(--border)]">
+              <div class="text-[11px] text-[var(--muted-foreground)]">Tổng file</div>
+              <div id="cpStatTotal" class="font-mono font-bold text-sm mt-0.5">0</div>
+            </div>
+            <div class="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+              <div class="text-[11px] text-emerald-400">Sạch BQ ✓</div>
+              <div id="cpStatSafe" class="font-mono font-bold text-sm text-emerald-400 mt-0.5">0</div>
+            </div>
+            <div class="p-2 rounded-lg bg-amber-500/10 border border-amber-500/30">
+              <div class="text-[11px] text-amber-400">Cảnh báo</div>
+              <div id="cpStatWarn" class="font-mono font-bold text-sm text-amber-400 mt-0.5">0</div>
+            </div>
+            <div class="p-2 rounded-lg bg-red-500/10 border border-red-500/30">
+              <div class="text-[11px] text-red-400">Rủi ro cao</div>
+              <div id="cpStatHigh" class="font-mono font-bold text-sm text-red-400 mt-0.5">0</div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[var(--muted-foreground)]">Danh sách Ảnh, Video &amp; Âm thanh trong dự án:</span>
+            <button type="button" id="btnScanAllCopyright" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold text-xs hover:opacity-90">
+              Quét lại tài nguyên tải ngoài
+            </button>
+          </div>
+
+          <div id="copyrightAuditList" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toastBox" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200 px-3.5 py-2 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-xs font-semibold shadow-xl"></div>
 
   <script src="./firebase-config.js"></script>
   <script src="./js/firebase-service.js"></script>
+  <script src="./js/ai-copyright-studio.js"></script>
   <!-- ==================== CORE ENGINE ==================== -->
   <script>
   (function () {
@@ -2724,26 +2891,34 @@
 
     function addMediaToDeck(media, customDraft = null) {
       if (!media) return;
-      const d = customDraft || {
-        trimStart: 0, trimEnd: media.duration, filter: 'none', speed: 1, fit: 'cover', caption: media.defaultCaption || ''
+      const commitToDeck = () => {
+        const d = customDraft || {
+          trimStart: 0, trimEnd: media.duration, filter: 'none', speed: 1, fit: 'cover', caption: media.defaultCaption || ''
+        };
+        state.decks.push({
+          id: 'sc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          mediaId: media.id,
+          name: media.name,
+          trimStart: d.trimStart,
+          trimEnd: d.trimEnd,
+          filter: d.filter,
+          speed: d.speed,
+          fit: d.fit,
+          caption: d.caption,
+          transition: state.decks.length === 0 ? 'cut' : state.transition,
+          transMs: state.transMs,
+          sfxId: state.decks.length === 0 ? null : 'whoosh'
+        });
+        if (state.decks.length > state.deckSlotCount) state.deckSlotCount = state.decks.length;
+        renderAll();
+        if (window.nhuYAiCopyright) window.nhuYAiCopyright.updateHeaderCopyrightBadge();
+        showToast(`Đã đưa "${media.name}" vào Cảnh ${state.decks.length}`);
       };
-      state.decks.push({
-        id: 'sc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-        mediaId: media.id,
-        name: media.name,
-        trimStart: d.trimStart,
-        trimEnd: d.trimEnd,
-        filter: d.filter,
-        speed: d.speed,
-        fit: d.fit,
-        caption: d.caption,
-        transition: state.decks.length === 0 ? 'cut' : state.transition,
-        transMs: state.transMs,
-        sfxId: state.decks.length === 0 ? null : 'whoosh'
-      });
-      if (state.decks.length > state.deckSlotCount) state.deckSlotCount = state.decks.length;
-      renderAll();
-      showToast(`Đã đưa "${media.name}" vào Cảnh ${state.decks.length}`);
+      if (window.nhuYAiCopyright) {
+        window.nhuYAiCopyright.guardDeckAddition(media, commitToDeck);
+      } else {
+        commitToDeck();
+      }
     }
 
     function putCurrentPreviewLive() {
@@ -2775,6 +2950,10 @@
     }
 
     function handleFilesImport(fileList) {
+      if (window.nhuYAiCopyright) {
+        window.nhuYAiCopyright.inspectAndImportMediaFiles(fileList);
+        return;
+      }
       Array.from(fileList || []).forEach((file) => {
         const url = URL.createObjectURL(file);
         if (file.type.startsWith('video/')) {
@@ -2819,6 +2998,10 @@
     }
 
     function handleAudioImport(fileList) {
+      if (window.nhuYAiCopyright) {
+        window.nhuYAiCopyright.inspectAndImportAudioFiles(fileList);
+        return;
+      }
       Array.from(fileList || []).forEach((file) => {
         if (!file.type.startsWith('audio/')) return;
         const url = URL.createObjectURL(file);
@@ -2930,7 +3113,10 @@
 
       container.innerHTML = filtered.map((item) => {
         const isSel = item.id === state.selectedMediaId;
-        const typeLabel = item.type === 'slide' ? 'SLIDE' : (item.type === 'image' ? 'HÌNH THẬT' : (item.type === 'video' ? 'VIDEO THẬT' : 'MẪU MOTION'));
+        const typeLabel = item.source === 'ai-anime-original'
+          ? 'AI ANIME'
+          : (item.type === 'slide' ? 'SLIDE' : (item.type === 'image' ? 'HÌNH THẬT' : (item.type === 'video' ? 'VIDEO THẬT' : 'MẪU MOTION')));
+        const cpBadge = window.nhuYAiCopyright ? window.nhuYAiCopyright.getMediaCopyrightBadgeHtml(item) : '';
         return `
           <div data-media-id="${item.id}" draggable="true"
             class="media-item group flex items-center gap-2 p-1.5 rounded-md border cursor-pointer transition ${
@@ -2945,7 +3131,10 @@
                 <span class="w-2 h-2 rounded-full shrink-0" style="background:${item.color}"></span>
                 <span class="text-xs font-medium truncate">${escapeHtml(item.name)}</span>
               </div>
-              <div class="text-[11px] text-[var(--muted-foreground)]">${typeLabel}</div>
+              <div class="flex items-center gap-1 mt-0.5 text-[10px] text-[var(--muted-foreground)] flex-wrap">
+                <span>${typeLabel}</span>
+                ${cpBadge}
+              </div>
             </div>
             <button data-quick-add="${item.id}" class="opacity-85 group-hover:opacity-100 px-1.5 py-1 rounded bg-red-600 hover:bg-red-500 text-white text-xs font-bold shrink-0" title="Đưa thẳng vào kịch bản">+</button>
           </div>`;
@@ -3116,12 +3305,16 @@
       const items = state.tracks.filter((t) => !q || t.name.toLowerCase().includes(q) || t.mood.toLowerCase().includes(q));
       list.innerHTML = items.map((t) => {
         const isAct = t.id === state.activeTrackId;
+        const cpBadge = window.nhuYAiCopyright ? window.nhuYAiCopyright.getTrackCopyrightBadgeHtml(t) : '';
         return `
           <div data-track-id="${t.id}"
             class="flex items-center justify-between gap-1.5 px-2 py-1 rounded border cursor-pointer text-xs transition ${
               isAct ? 'border-[var(--primary)] bg-[var(--primary)]/15 font-semibold' : 'border-transparent hover:bg-[var(--content)]'
             }">
-            <div class="truncate flex-1">${isAct ? '🎵 ' : ''}${escapeHtml(t.name)}</div>
+            <div class="truncate flex-1 flex items-center gap-1 min-w-0">
+              <span class="truncate">${isAct ? '🎵 ' : ''}${escapeHtml(t.name)}</span>
+              ${cpBadge}
+            </div>
             <span class="text-[11px] font-mono text-[var(--muted-foreground)] shrink-0">${escapeHtml(t.mood)}</span>
           </div>`;
       }).join('');
@@ -3342,6 +3535,7 @@
       $('expSceneCount').textContent = `${state.decks.length} cảnh`;
       $('expAspectSelect').value = state.aspect;
       updateExportPreviewMeta();
+      if (window.nhuYAiCopyright) window.nhuYAiCopyright.renderExportCopyrightBanner();
       $('exportPreView').classList.remove('hidden');
       $('exportProgressView').classList.add('hidden');
       $('exportDoneView').classList.add('hidden');
@@ -4142,6 +4336,22 @@
         state.tracks = [...studioCatalogs.musicPresets];
       }
       loadDemoStarterPack(true);
+      if (window.nhuYAiCopyright) {
+        window.nhuYAiCopyright.init({
+          state,
+          getBeatDuration,
+          createThumbnailForMedia,
+          selectMediaItem,
+          addMediaToDeck,
+          renderAll,
+          renderMediaBin,
+          renderMusicSection,
+          showToast,
+          escapeHtml,
+          setAspectRatio,
+        });
+        renderAll();
+      }
       requestAnimationFrame(renderLoop);
     }
     bootstrapStudio();
