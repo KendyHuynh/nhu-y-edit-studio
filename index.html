@@ -805,12 +805,21 @@
           <div class="flex items-center justify-between flex-wrap gap-2">
             <div>
               <div class="font-bold text-xs">Contact Sheet (Lưới 12 khung hình gọi qua seek(t))</div>
-              <div class="text-[var(--muted-foreground)]">Nhìn nhanh một lượt để phát hiện khung trống, chữ đè nhau hoặc bố cục lệch</div>
+              <div class="text-[var(--muted-foreground)]">Gửi thẳng lưới 12 khung hình cho Google Gemini Vision nhìn thật &amp; soi lỗi theo mốc giây</div>
             </div>
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button type="button" id="btnAiInspectContactSheet" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition">👁️ Gemini AI soi ảnh thật</button>
               <button id="btnRegenContactSheet" class="px-2.5 py-1 rounded bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)]">Chụp lại lưới</button>
               <a id="btnDownloadContactSheet" download="contact-sheet-nhu-y-studio.png" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">⬇ Tải Contact Sheet</a>
             </div>
+          </div>
+          <div id="aiVisionReportBox" class="hidden p-3 rounded-lg bg-[var(--content)] border border-emerald-500/40 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-emerald-400">👁️ Nhận xét từ Google Gemini Vision (nhìn ảnh thật)</span>
+              <span id="aiVisionStatusTag" class="font-mono text-[11px] text-[var(--muted-foreground)]"></span>
+            </div>
+            <div id="aiVisionSummaryText" class="text-xs text-[var(--foreground)]"></div>
+            <div id="aiVisionIssuesList" class="space-y-1"></div>
           </div>
           <div class="rounded-lg overflow-hidden border border-[var(--border)] bg-[#06080c] p-1">
             <canvas id="contactSheetCanvas" width="960" height="420" class="w-full h-auto block rounded"></canvas>
@@ -1037,6 +1046,29 @@
       </div>
 
       <div class="p-4 overflow-y-auto flex-1 space-y-3 text-xs">
+        <!-- Direct Browser Gemini API Key Box (Works on GitHub Pages & Static Web!) -->
+        <div class="p-2.5 rounded-lg bg-[var(--sidebar)] border border-[var(--border)] space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="font-semibold text-[var(--foreground)]">🔑 Google Gemini API Key (Chạy trực tiếp trên web tĩnh / GitHub Pages)</span>
+              <span id="aiGeminiKeyBadge" class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 font-mono text-[10px] font-semibold">Chưa nhập Gemini Key</span>
+            </div>
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-[11px] text-[var(--primary)] hover:underline font-medium">Lấy key miễn phí tại Google AI Studio ↗</a>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-[1fr_148px_auto_auto] gap-1.5 items-center">
+            <input id="aiGeminiKeyInput" type="password" placeholder="Dán Google Gemini API Key (AIza...) — lưu riêng trên trình duyệt của bạn"
+              class="px-2.5 py-1.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono text-[11px] focus:outline-none focus:border-violet-500" />
+            <select id="aiGeminiModelSelect" class="px-2 py-1.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono text-[11px]">
+              <option value="gemini-2.5-flash" selected>gemini-2.5-flash</option>
+              <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+              <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+            </select>
+            <button type="button" id="btnSaveAiGeminiKey" class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] whitespace-nowrap transition">Lưu &amp; Test Key</button>
+            <button type="button" id="btnClearAiGeminiKey" class="px-2 py-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-red-400 hover:bg-red-500/10 text-[11px]">Xóa</button>
+          </div>
+          <div id="aiGeminiKeyMsg" class="text-[11px] text-[var(--muted-foreground)]">Dùng chung 1 key cho cả: ✨ Tạo Ảnh Anime, 🛡 Quét Bản Quyền AI &amp; 👁️ Soi Contact Sheet 8/10.</div>
+        </div>
+
         <div class="space-y-1.5">
           <label for="aiAnimePromptInput" class="block font-semibold text-[var(--foreground)]">Mô tả cảnh hoặc nội dung video bạn muốn AI vẽ</label>
           <textarea id="aiAnimePromptInput" rows="3"
@@ -1082,7 +1114,7 @@
         <div id="aiAnimeErrorBox" class="hidden p-2.5 rounded-lg border border-red-500/40 bg-red-500/10 text-red-400 text-xs"></div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <span class="text-[11px] text-[var(--muted-foreground)]">Chạy bằng Gemini miễn phí (<code>gemini-4-hydrogen</code>) • Tự chuyển sang PNG HD sắc nét</span>
+          <span class="text-[11px] text-[var(--muted-foreground)]">Chạy bằng Google Gemini (<code>gemini-2.5-flash</code> / Server) • Tự chuyển sang PNG HD sắc nét</span>
           <button type="button" id="btnRunAiAnime" class="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-semibold shadow-sm active:scale-95 transition">
             ✨ Tạo Ảnh Anime / Hoạt Hình Miễn Phí
           </button>

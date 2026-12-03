@@ -33,7 +33,7 @@ export function createApp(rootDir = __dirname, deps = {}) {
   app.get('/api/ai/status', (_req, res) => {
     res.json({
       ok: true,
-      freeTierModel: 'gemini-4-hydrogen',
+      freeTierModel: (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim(),
       configured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()),
     });
   });

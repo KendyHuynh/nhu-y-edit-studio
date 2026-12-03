@@ -555,6 +555,331 @@
     resultsWrap.classList.remove('hidden');
   }
 
+  /* ============================================================
+     3B. DIRECT BROWSER GOOGLE GEMINI CLIENT (Works on GitHub Pages!)
+     ============================================================ */
+  const LS_GEMINI_KEY = 'nhuy_gemini_api_key_v1';
+  const LS_GEMINI_MODEL = 'nhuy_gemini_model_v1';
+  const DEFAULT_BROWSER_MODEL = 'gemini-2.5-flash';
+
+  const ASPECT_DIMS = {
+    '16:9': { w: 1280, h: 720 },
+    '9:16': { w: 720, h: 1280 },
+    '1:1':  { w: 720, h: 720 },
+    '4:5':  { w: 720, h: 900 },
+  };
+
+  const STYLE_PROMPTS_CLIENT = {
+    anime: 'Modern Japanese cel-shaded anime illustration with expressive original anime character, crisp dark outlines, layered sky/room lighting and atmospheric depth.',
+    cartoon2d: 'Vibrant clean 2D vector cartoon / Chibi animation style with bold expressive outlines, warm bright colors and clear storytelling silhouette.',
+    lofi: 'Cozy Lofi Anime aesthetic with warm sunset/twilight gradients, soft window light, nostalgic pastel palette and calm detailed environment.',
+    manga: 'Full-color modern Webtoon / Manga illustration with dramatic cel shading, subtle speed-line accents and high-contrast vibrant framing.',
+  };
+
+  function getSavedGeminiKey() {
+    try { return (localStorage.getItem(LS_GEMINI_KEY) || '').trim(); } catch { return ''; }
+  }
+
+  function getSavedGeminiModel() {
+    try { return (localStorage.getItem(LS_GEMINI_MODEL) || DEFAULT_BROWSER_MODEL).trim(); } catch { return DEFAULT_BROWSER_MODEL; }
+  }
+
+  function saveGeminiSettings(key, model) {
+    try {
+      const k = (key || '').trim();
+      if (k) localStorage.setItem(LS_GEMINI_KEY, k);
+      else localStorage.removeItem(LS_GEMINI_KEY);
+      localStorage.setItem(LS_GEMINI_MODEL, (model || DEFAULT_BROWSER_MODEL).trim());
+    } catch {}
+    syncGeminiKeyUI();
+  }
+
+  function syncGeminiKeyUI() {
+    const key = getSavedGeminiKey();
+    const model = getSavedGeminiModel();
+    const keyInput = $('aiGeminiKeyInput');
+    const modelSel = $('aiGeminiModelSelect');
+    const badge = $('aiGeminiKeyBadge');
+    if (keyInput && !keyInput.value && key) keyInput.value = key;
+    if (modelSel) modelSel.value = model;
+    if (badge) {
+      if (key.length > 10) {
+        badge.textContent = `Gemini Key ✓ (${model})`;
+        badge.className = 'px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-mono text-[10px] font-semibold';
+      } else {
+        badge.textContent = 'Chưa nhập Gemini Key';
+        badge.className = 'px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 font-mono text-[10px] font-semibold';
+      }
+    }
+  }
+
+  function extractJsonLoose(text) {
+    const cleaned = String(text || '').trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    try { return JSON.parse(cleaned); } catch {
+      const s = cleaned.indexOf('{');
+      const e = cleaned.lastIndexOf('}');
+      if (s !== -1 && e > s) return JSON.parse(cleaned.slice(s, e + 1));
+      throw new Error('Gemini trả về định dạng JSON chưa hợp lệ, vui lòng thử lại.');
+    }
+  }
+
+  function sanitizeSvgClient(rawSvg, w, h) {
+    if (typeof rawSvg !== 'string') return '';
+    const m = rawSvg.match(/<svg[\s\S]*?<\/svg>/i);
+    if (!m) return '';
+    let svg = m[0]
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
+      .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
+      .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/(?:xlink:)?href\s*=\s*(?:"(?:https?:|javascript:|data:)[^"]*"|'(?:https?:|javascript:|data:)[^']*')/gi, '');
+    if (!/\bxmlns=/.test(svg)) {
+      svg = svg.replace(/<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+    }
+    if (!/\bviewBox=/.test(svg)) {
+      svg = svg.replace(/<svg/i, `<svg viewBox="0 0 ${w} ${h}"`);
+    }
+    return svg;
+  }
+
+  async function callBrowserGemini(parts, { systemInstruction = '', temperature = 0.65 } = {}) {
+    const apiKey = getSavedGeminiKey();
+    if (!apiKey || apiKey.length < 10) {
+      const err = new Error('Đang chạy trên web tĩnh (GitHub Pages). Vui lòng dán Google Gemini API Key miễn phí vào ô "🔑 Gemini API Key" phía trên rồi bấm Lưu để dùng AI ngay!');
+      err.code = 'NEED_BROWSER_KEY';
+      throw err;
+    }
+    const preferred = getSavedGeminiModel();
+    const candidates = Array.from(new Set([preferred, 'gemini-2.5-flash', 'gemini-2.0-flash']));
+    let lastErr = null;
+
+    for (const model of candidates) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const payload = {
+        contents: [{ role: 'user', parts }],
+        generationConfig: {
+          temperature,
+          responseMimeType: 'application/json',
+        },
+      };
+      if (systemInstruction) {
+        payload.systemInstruction = { parts: [{ text: systemInstruction }] };
+      }
+
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data?.error?.message || `HTTP ${res.status}`;
+        if (res.status === 404 || /NOT_FOUND|not found/i.test(msg)) {
+          lastErr = new Error(msg);
+          continue;
+        }
+        if (res.status === 400 || res.status === 403) {
+          throw new Error('Google Gemini API Key không hợp lệ hoặc bị từ chối quyền: ' + msg);
+        }
+        if (res.status === 429) {
+          throw new Error('Đã chạm giới hạn lượt gọi miễn phí tạm thời của Gemini (429). Đợi vài chục giây rồi thử lại nhé.');
+        }
+        throw new Error('Lỗi Gemini API: ' + msg);
+      }
+      const txt = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+      if (!txt) throw new Error('Gemini không trả về dữ liệu (có thể bị chặn bộ lọc an toàn).');
+      return { parsed: extractJsonLoose(txt), usedModel: model };
+    }
+    throw lastErr || new Error('Không gọi được model Gemini nào khả dụng.');
+  }
+
+  async function tryBackendJson(endpoint, bodyObj) {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyObj),
+      });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (!ct.includes('application/json')) {
+        // Static hosting (GitHub Pages / Firebase Hosting) returns HTML 404
+        return { backendAvailable: false };
+      }
+      const data = await res.json();
+      if (res.status === 503 && data?.code === 'MISSING_API_KEY') {
+        return { backendAvailable: false, serverMissingKey: true };
+      }
+      return { backendAvailable: true, ok: res.ok, status: res.status, data };
+    } catch {
+      return { backendAvailable: false };
+    }
+  }
+
+  async function generateAnimeDirectBrowser({ prompt, style, aspect, sceneCount, brandColors }) {
+    const dims = ASPECT_DIMS[aspect] || ASPECT_DIMS['16:9'];
+    const matchedIp = CLIENT_IP_HINTS.some((re) => re.test(prompt));
+    const paletteNote = brandColors && brandColors.bg && brandColors.accent
+      ? `Harmonize subtle ambient accents with Brand Kit colors (bg: ${brandColors.bg}, accent: ${brandColors.accent}).`
+      : 'Use a cohesive cinematic anime palette with crisp contrast.';
+
+    const systemInstruction = [
+      'You are a master Japanese anime & 2D cartoon SVG vector illustrator for a Vietnamese video editor (Như Ý Edit Studio).',
+      'Create 100% ORIGINAL, COPYRIGHT-FREE anime/cartoon illustrations as rich standalone SVG markup so creators can publish safely on YouTube & TikTok.',
+      matchedIp ? 'CRITICAL: The user mentioned a copyrighted character/franchise. Create a 100% ORIGINAL anime character (OC) inspired only by the mood/genre — NEVER copy recognizable copyrighted characters, costumes, or logos.' : 'Ensure every character and background is 100% original.',
+      `Every svgMarkup MUST be valid <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dims.w} ${dims.h}" width="${dims.w}" height="${dims.h}">...</svg> with multi-stop gradients, scenic layers, cel-shaded original anime subject, and NO <script>, <foreignObject>, watermarks, or external image URLs.`,
+      'Return JSON matching: {"copyrightNotice":"...","scenes":[{"title":"...","caption":"...","color":"#3b82f6","durationBeats":6,"styleNote":"...","originalityNote":"...","svgMarkup":"<svg ...>...</svg>"}]}',
+    ].join('\n');
+
+    const userText = [
+      `Yêu cầu người dùng: "${prompt}"`,
+      `Phong cách: ${STYLE_PROMPTS_CLIENT[style] || STYLE_PROMPTS_CLIENT.anime}`,
+      `Tỉ lệ khung hình: ${aspect} (${dims.w}x${dims.h}), Số cảnh: ${sceneCount}.`,
+      paletteNote,
+      'Viết toàn bộ title, caption, styleNote, originalityNote, copyrightNotice bằng tiếng Việt tự nhiên.',
+    ].join('\n');
+
+    const { parsed, usedModel } = await callBrowserGemini([{ text: userText }], { systemInstruction, temperature: 0.72 });
+    const validColors = new Set(['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#64748b']);
+    const scenes = (Array.isArray(parsed.scenes) ? parsed.scenes : []).slice(0, sceneCount).map((sc, idx) => {
+      const cleanSvg = sanitizeSvgClient(sc.svgMarkup, dims.w, dims.h);
+      if (!cleanSvg) return null;
+      return {
+        title: String(sc.title || `Cảnh Anime ${idx + 1}`).slice(0, 60),
+        caption: String(sc.caption || '').slice(0, 140),
+        color: validColors.has(sc.color) ? sc.color : '#3b82f6',
+        durationBeats: [4, 6, 8].includes(Number(sc.durationBeats)) ? Number(sc.durationBeats) : 6,
+        styleNote: String(sc.styleNote || 'Minh họa Anime/Hoạt hình gốc').slice(0, 160),
+        originalityNote: String(sc.originalityNote || 'Nhân vật & bối cảnh sáng tác 100% gốc — sạch bản quyền YT/TikTok').slice(0, 180),
+        svgMarkup: cleanSvg,
+        width: dims.w,
+        height: dims.h,
+      };
+    }).filter(Boolean);
+
+    if (!scenes.length) {
+      throw new Error('Gemini chưa trả về khung hình SVG hợp lệ. Hãy thử mô tả rõ bối cảnh và nhân vật hơn.');
+    }
+    return {
+      model: usedModel,
+      style,
+      aspect,
+      promptAdjustedForIp: matchedIp,
+      matchedCopyrightedIps: matchedIp ? ['Nhân vật/Phim có bản quyền'] : [],
+      copyrightNotice: String(parsed.copyrightNotice || 'Toàn bộ hình ảnh Anime/Hoạt hình do Gemini AI sáng tác 100% gốc, không dính watermark hay nhân vật bản quyền.'),
+      scenes,
+    };
+  }
+
+  async function checkCopyrightDirectBrowser(payload) {
+    const parts = [];
+    if (Array.isArray(payload.imageFrames)) {
+      payload.imageFrames.slice(0, 2).forEach((f) => {
+        if (f?.data) parts.push({ inline_data: { mime_type: f.mimeType || 'image/jpeg', data: f.data } });
+      });
+    }
+    if (payload.mediaType === 'audio' && payload.audioSample?.data) {
+      parts.push({ inline_data: { mime_type: payload.audioSample.mimeType || 'audio/wav', data: payload.audioSample.data } });
+    }
+    parts.push({
+      text: `Bạn là chuyên gia kiểm duyệt bản quyền YouTube Content ID & TikTok Copyright tại Việt Nam.
+Kiểm tra tài nguyên: loại="${payload.mediaType}", tên file="${payload.filename}", thời lượng=${Number(payload.durationSec || 0).toFixed(1)}s.
+Soi kỹ: watermark (TikTok, Douyin, CapCut, Getty, Shutterstock, đài truyền hình), nhân vật hoạt hình/phim bản quyền, nhạc thương mại.
+Trả về ĐÚNG JSON tiếng Việt:
+{"verdict":"safe|warning|high","score":0-100,"youtubeRisk":"Thấp|Trung bình|Cao","tiktokRisk":"Thấp|Trung bình|Cao","summary":"1-2 câu tóm tắt","issues":["..."],"recommendations":["..."],"safeAnimePrompt":"Gợi ý 1 câu vẽ lại bằng Anime gốc sạch bản quyền"}`,
+    });
+    const { parsed, usedModel } = await callBrowserGemini(parts, { temperature: 0.25 });
+    return { ...parsed, aiVerified: true, model: usedModel };
+  }
+
+  async function inspectContactSheetWithGemini() {
+    if (!bridge) return;
+    if (bridge.state.decks.length === 0) {
+      bridge.showToast('Chưa có cảnh nào trên Deck để AI soi!');
+      return;
+    }
+    const csCanvas = $('contactSheetCanvas');
+    if (!csCanvas) return;
+
+    const box = $('aiVisionReportBox');
+    const statusTag = $('aiVisionStatusTag');
+    const summaryText = $('aiVisionSummaryText');
+    const issuesList = $('aiVisionIssuesList');
+    const btn = $('btnAiInspectContactSheet');
+
+    if (!getSavedGeminiKey()) {
+      $('modalCheck')?.classList.add('hidden');
+      openAiAnimeModal();
+      const keyInput = $('aiGeminiKeyInput');
+      if (keyInput) keyInput.focus();
+      bridge.showToast('Hãy dán Google Gemini API Key miễn phí vào ô phía trên để AI nhìn ảnh Contact Sheet!');
+      return;
+    }
+
+    box?.classList.remove('hidden');
+    if (statusTag) statusTag.textContent = `Đang gửi 12 khung hình tới ${getSavedGeminiModel()}...`;
+    if (summaryText) summaryText.textContent = 'Google Gemini Vision đang nhìn trực tiếp 12 khung hình để soi chữ đè, bố cục và lỗi hiển thị...';
+    if (issuesList) issuesList.innerHTML = '';
+    if (btn) btn.disabled = true;
+
+    try {
+      const base64Png = csCanvas.toDataURL('image/png').split(',')[1];
+      const prompt = `Bạn là Giám đốc Hình ảnh của Như Ý Edit Studio (chuẩn Motion Studio).
+Hãy NHÌN KỸ tấm ảnh Contact Sheet đính kèm gồm 12 khung hình cắt theo mốc giây thực tế từ video.
+Thông tin dự án: tên="${bridge.state.projectTitle}", tỉ lệ=${bridge.state.aspect}, BPM=${bridge.state.bpm}, số cảnh=${bridge.state.decks.length}, Logo=${bridge.state.overlays.logo}, Tiêu đề=${bridge.state.overlays.title}, Phụ đề=${bridge.state.overlays.subtitle}.
+Chấm 8 tiêu chí từ 1-10 DỰA TRÊN ẢNH THẬT (Thương hiệu, Thứ bậc & độ đọc, Nhịp & đồng bộ, Chất lượng chuyển động, Bố cục & khoảng trống, Độ mới & sạch, Thông điệp, Hoàn thiện kỹ thuật) và liệt kê lỗi theo mốc giây.
+Trả về JSON tiếng Việt:
+{"overallAvg":8.4,"verdict":"Nhận xét tổng quan 1-2 câu dễ hiểu cho người mới","visualIssues":[{"timestamp":"3.6s","issue":"Mô tả lỗi nhìn thấy & cách sửa ngắn"}],"criteria":[{"id":"brand","name":"1. Thương hiệu","score":8,"note":"..."},{"id":"read","name":"2. Thứ bậc & độ đọc","score":8,"note":"..."},{"id":"beat","name":"3. Nhịp & đồng bộ (BPM)","score":8,"note":"..."},{"id":"motion","name":"4. Chất lượng chuyển động","score":8,"note":"..."},{"id":"layout","name":"5. Bố cục & khoảng trống","score":8,"note":"..."},{"id":"clean","name":"6. Độ mới & sạch","score":8,"note":"..."},{"id":"msg","name":"7. Thông điệp","score":8,"note":"..."},{"id":"tech","name":"8. Hoàn thiện kỹ thuật","score":8,"note":"..."}]}`;
+
+      const { parsed, usedModel } = await callBrowserGemini([
+        { text: prompt },
+        { inline_data: { mime_type: 'image/png', data: base64Png } },
+      ], { temperature: 0.35 });
+
+      const avg = Number(parsed.overallAvg || 8);
+      if (statusTag) statusTag.textContent = `${usedModel}: ${avg.toFixed(1)}/10`;
+      if (summaryText) summaryText.textContent = parsed.verdict || 'Đã hoàn tất soi Contact Sheet.';
+      if (issuesList) {
+        const issues = parsed.visualIssues || [];
+        issuesList.innerHTML = issues.length
+          ? issues.map((it) => `
+              <div class="p-1.5 rounded bg-[var(--card)] border border-amber-500/30 flex items-start gap-2">
+                <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 font-mono text-[10px] shrink-0">${esc(it.timestamp || 'Khung')}</span>
+                <span class="text-[11px] text-[var(--foreground)]">${esc(it.issue || '')}</span>
+              </div>`).join('')
+          : '<div class="text-emerald-400 text-[11px] font-medium">✓ Gemini Vision không phát hiện lỗi hình ảnh nào trên 12 khung hình!</div>';
+      }
+
+      if (Array.isArray(parsed.criteria) && parsed.criteria.length >= 4 && $('checkItemsList')) {
+        $('checkBigScore').textContent = `${avg.toFixed(1)}/10`;
+        $('checkSummaryVerdict').textContent = `👁️ Điểm chấm thật từ Gemini Vision (${usedModel}): ${parsed.verdict || ''}`;
+        $('checkItemsList').innerHTML = parsed.criteria.map((c) => {
+          const sc = Math.max(1, Math.min(10, Number(c.score) || 8));
+          const ok = sc >= 8;
+          return `
+            <div class="p-2.5 rounded-lg border ${ok ? 'border-emerald-500/30 bg-emerald-500/10' : 'border-amber-500/40 bg-amber-500/10'}">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold ${ok ? 'text-emerald-500' : 'text-amber-500'}">${esc(c.name)}</span>
+                <span class="font-mono font-bold ${ok ? 'text-emerald-500' : 'text-amber-500'}">${sc}/10</span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-black/20 overflow-hidden mt-1">
+                <div class="h-full ${ok ? 'bg-emerald-500' : 'bg-amber-500'}" style="width:${sc * 10}%"></div>
+              </div>
+              <div class="text-[var(--muted-foreground)] mt-1">${esc(c.note || '')}</div>
+            </div>`;
+        }).join('');
+      }
+      bridge.showToast(`Gemini Vision đã soi xong 12 khung hình: ${avg.toFixed(1)}/10!`);
+    } catch (err) {
+      if (statusTag) statusTag.textContent = 'Lỗi';
+      if (summaryText) summaryText.textContent = err.message;
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   async function handleGenerateAnimeClick() {
     const prompt = ($('aiAnimePromptInput').value || '').trim();
     const style = $('aiAnimeStyleSelect').value;
@@ -575,24 +900,27 @@
     btn.textContent = 'Đang vẽ Anime AI...';
     loadingBox.classList.remove('hidden');
 
+    const reqBody = {
+      prompt,
+      style,
+      aspect,
+      sceneCount,
+      brandColors: bridge?.state?.brandCfg ? {
+        bg: bridge.state.brandCfg.bgColor || bridge.state.brandCfg.bg || '',
+        accent: bridge.state.brandCfg.accentColor || bridge.state.brandCfg.accent || '',
+      } : null,
+    };
+
     try {
-      const res = await fetch('/api/ai/generate-anime', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt,
-          style,
-          aspect,
-          sceneCount,
-          brandColors: bridge?.state?.brandCfg ? {
-            bg: bridge.state.brandCfg.bg,
-            accent: bridge.state.brandCfg.accent,
-          } : null,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || `Lỗi máy chủ (${res.status})`);
+      let data = null;
+      // 1. Try Express backend if running locally/Cloud Run
+      const serverTry = await tryBackendJson('/api/ai/generate-anime', reqBody);
+      if (serverTry.backendAvailable) {
+        if (!serverTry.ok) throw new Error(serverTry.data?.error || `Lỗi máy chủ (${serverTry.status})`);
+        data = serverTry.data;
+      } else {
+        // 2. Direct Browser Google Gemini API (works on GitHub Pages & Firebase Hosting!)
+        data = await generateAnimeDirectBrowser(reqBody);
       }
 
       const rasterized = [];
@@ -605,10 +933,13 @@
         bridge.setAspectRatio(aspect);
       }
       renderGeneratedAnimeResults(data);
-      bridge.showToast(`Đã tạo ${rasterized.length} ảnh Anime/Hoạt hình gốc sạch bản quyền!`);
+      bridge.showToast(`Đã tạo ${rasterized.length} ảnh Anime/Hoạt hình gốc sạch bản quyền (${data.model})!`);
     } catch (err) {
       errBox.textContent = err.message || 'Không thể tạo ảnh Anime AI lúc này.';
       errBox.classList.remove('hidden');
+      if (err.code === 'NEED_BROWSER_KEY') {
+        $('aiGeminiKeyInput')?.focus();
+      }
     } finally {
       btn.disabled = false;
       btn.textContent = '✨ Tạo Ảnh Anime / Hoạt Hình Miễn Phí';
@@ -643,18 +974,17 @@
   }
 
   async function runServerCopyrightCheck(payload) {
-    const res = await fetch('/api/ai/check-copyright', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      const err = new Error(data.error || `Không thể quét AI (HTTP ${res.status})`);
-      err.localPrecheck = data.localPrecheck || null;
-      throw err;
+    const serverTry = await tryBackendJson('/api/ai/check-copyright', payload);
+    if (serverTry.backendAvailable) {
+      if (!serverTry.ok) {
+        const err = new Error(serverTry.data?.error || `Không thể quét AI (HTTP ${serverTry.status})`);
+        err.localPrecheck = serverTry.data?.localPrecheck || null;
+        throw err;
+      }
+      return serverTry.data;
     }
-    return data;
+    // Static hosting fallback -> Direct Browser Gemini Multimodal Copyright Scan!
+    return checkCopyrightDirectBrowser(payload);
   }
 
   function renderGateVerdictUI(gateItem, result, aiErrorMsg = '') {
@@ -1319,12 +1649,55 @@
         btnScanAll.textContent = 'Quét lại tài nguyên tải ngoài';
       };
     }
+
+    // Direct Browser Google Gemini API Key controls (for GitHub Pages / Static Hosting)
+    syncGeminiKeyUI();
+    const btnSaveKey = $('btnSaveAiGeminiKey');
+    if (btnSaveKey) {
+      btnSaveKey.onclick = async () => {
+        const key = ($('aiGeminiKeyInput')?.value || '').trim();
+        const model = $('aiGeminiModelSelect')?.value || DEFAULT_BROWSER_MODEL;
+        const msg = $('aiGeminiKeyMsg');
+        if (!key) {
+          if (msg) { msg.textContent = 'Vui lòng dán Google Gemini API Key (AIza...)'; msg.className = 'text-[11px] text-amber-400'; }
+          return;
+        }
+        saveGeminiSettings(key, model);
+        if (msg) { msg.textContent = `Đang kiểm tra kết nối tới ${model}...`; msg.className = 'text-[11px] text-[var(--muted-foreground)]'; }
+        btnSaveKey.disabled = true;
+        try {
+          const { usedModel } = await callBrowserGemini([{ text: 'Trả về JSON: {"ok":true}' }], { temperature: 0.1 });
+          if (msg) { msg.textContent = `✓ Kết nối Google Gemini (${usedModel}) thành công! Sẵn sàng tạo Anime AI, Quét Bản Quyền & Soi Contact Sheet.`; msg.className = 'text-[11px] text-emerald-400 font-medium'; }
+          bridge.showToast(`Kết nối Gemini (${usedModel}) thành công!`);
+        } catch (err) {
+          if (msg) { msg.textContent = err.message; msg.className = 'text-[11px] text-red-400'; }
+        } finally {
+          btnSaveKey.disabled = false;
+        }
+      };
+    }
+
+    const btnClearKey = $('btnClearAiGeminiKey');
+    if (btnClearKey) {
+      btnClearKey.onclick = () => {
+        saveGeminiSettings('', DEFAULT_BROWSER_MODEL);
+        if ($('aiGeminiKeyInput')) $('aiGeminiKeyInput').value = '';
+        if ($('aiGeminiKeyMsg')) { $('aiGeminiKeyMsg').textContent = 'Đã xóa Gemini API Key khỏi trình duyệt.'; $('aiGeminiKeyMsg').className = 'text-[11px] text-[var(--muted-foreground)]'; }
+        bridge.showToast('Đã xóa Gemini API Key');
+      };
+    }
+
+    const btnInspectCs = $('btnAiInspectContactSheet');
+    if (btnInspectCs) {
+      btnInspectCs.onclick = inspectContactSheetWithGemini;
+    }
   }
 
   window.nhuYAiCopyright = {
     init,
     openAiAnimeModal,
     openCopyrightHub,
+    inspectContactSheetWithGemini,
     inspectAndImportMediaFiles,
     inspectAndImportAudioFiles,
     guardDeckAddition,
