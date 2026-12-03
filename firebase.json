@@ -12,6 +12,8 @@
       "package-lock.json",
       "README.md",
       "data/seed-firestore.mjs",
+      "cli/**",
+      "jobs/**",
       "**/.*",
       "**/node_modules/**"
     ],

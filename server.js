@@ -1,4 +1,5 @@
 import express from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
@@ -36,6 +37,38 @@ export function createApp(rootDir = __dirname, deps = {}) {
       freeTierModel: (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim(),
       configured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()),
     });
+  });
+
+  // Real-time CLI background job progress tracking endpoints
+  app.get('/api/jobs', (_req, res) => {
+    const jobsRoot = path.join(rootDir, 'jobs');
+    if (!fs.existsSync(jobsRoot)) return res.json([]);
+    const list = fs.readdirSync(jobsRoot, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => {
+        try {
+          const p = path.join(jobsRoot, d.name, 'progress.json');
+          if (!fs.existsSync(p)) return null;
+          return JSON.parse(fs.readFileSync(p, 'utf8'));
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean)
+      .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+    res.json(list);
+  });
+
+  app.get('/api/jobs/:jobId/progress', (req, res) => {
+    const safeId = String(req.params.jobId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!safeId) return res.status(400).json({ error: 'jobId không hợp lệ' });
+    const progressPath = path.join(rootDir, 'jobs', safeId, 'progress.json');
+    if (!fs.existsSync(progressPath)) return res.status(404).json({ error: 'Không tìm thấy job' });
+    try {
+      res.json(JSON.parse(fs.readFileSync(progressPath, 'utf8')));
+    } catch {
+      res.status(500).json({ error: 'Không đọc được progress.json' });
+    }
   });
 
   // 1. Free-tier AI Anime / Cartoon original scene generator

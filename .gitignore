@@ -5,4 +5,5 @@ firestore-debug.log
 .env
 .env.local
 serviceAccountKey.json
+jobs/
 .DS_Store
