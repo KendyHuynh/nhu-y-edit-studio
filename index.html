@@ -1059,9 +1059,10 @@
             <input id="aiGeminiKeyInput" type="password" placeholder="Dán Google Gemini API Key (AIza...) — lưu riêng trên trình duyệt của bạn"
               class="px-2.5 py-1.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono text-[11px] focus:outline-none focus:border-violet-500" />
             <select id="aiGeminiModelSelect" class="px-2 py-1.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono text-[11px]">
-              <option value="gemini-2.5-flash" selected>gemini-2.5-flash</option>
-              <option value="gemini-2.0-flash">gemini-2.0-flash</option>
-              <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+              <option value="auto" selected>Tự động (Flash mới nhất)</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+              <option value="gemini-3.0-flash">gemini-3.0-flash</option>
+              <option value="gemini-2.5-flash">gemini-2.5-flash</option>
             </select>
             <button type="button" id="btnSaveAiGeminiKey" class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] whitespace-nowrap transition">Lưu &amp; Test Key</button>
             <button type="button" id="btnClearAiGeminiKey" class="px-2 py-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-red-400 hover:bg-red-500/10 text-[11px]">Xóa</button>

@@ -560,7 +560,8 @@
      ============================================================ */
   const LS_GEMINI_KEY = 'nhuy_gemini_api_key_v1';
   const LS_GEMINI_MODEL = 'nhuy_gemini_model_v1';
-  const DEFAULT_BROWSER_MODEL = 'gemini-2.5-flash';
+  const DEFAULT_BROWSER_MODEL = 'auto';
+  let discoveredModelsCache = [];
 
   const ASPECT_DIMS = {
     '16:9': { w: 1280, h: 720 },
@@ -594,22 +595,75 @@
     syncGeminiKeyUI();
   }
 
-  function syncGeminiKeyUI() {
+  function populateModelDropdown(models) {
+    const sel = $('aiGeminiModelSelect');
+    if (!sel) return;
+    const saved = getSavedGeminiModel();
+    const list = Array.from(new Set(models || []));
+    let html = '<option value="auto">Tự động (Flash mới nhất)</option>';
+    list.forEach((m) => {
+      html += `<option value="${esc(m)}">${esc(m)}</option>`;
+    });
+    sel.innerHTML = html;
+    sel.value = (saved !== 'auto' && list.includes(saved)) ? saved : 'auto';
+  }
+
+  function syncGeminiKeyUI(activeModelName = '') {
     const key = getSavedGeminiKey();
-    const model = getSavedGeminiModel();
+    const model = activeModelName || getSavedGeminiModel();
     const keyInput = $('aiGeminiKeyInput');
     const modelSel = $('aiGeminiModelSelect');
     const badge = $('aiGeminiKeyBadge');
     if (keyInput && !keyInput.value && key) keyInput.value = key;
-    if (modelSel) modelSel.value = model;
+    if (modelSel && Array.from(modelSel.options).some((o) => o.value === getSavedGeminiModel())) {
+      modelSel.value = getSavedGeminiModel();
+    }
     if (badge) {
       if (key.length > 10) {
-        badge.textContent = `Gemini Key ✓ (${model})`;
+        badge.textContent = `Gemini Key ✓ (${model === 'auto' ? 'Tự động' : model})`;
         badge.className = 'px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-mono text-[10px] font-semibold';
       } else {
         badge.textContent = 'Chưa nhập Gemini Key';
         badge.className = 'px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 font-mono text-[10px] font-semibold';
       }
+    }
+  }
+
+  function rankGeminiModel(name) {
+    const n = name.toLowerCase();
+    // Extract version number e.g. 3.8, 3.0, 2.5
+    const verMatch = n.match(/gemini-(\d+(?:\.\d+)?)/);
+    const ver = verMatch ? parseFloat(verMatch[1]) : 1.0;
+    let score = ver * 100;
+    if (n.includes('flash') && !n.includes('lite')) score += 40;
+    else if (n.includes('flash-lite')) score += 25;
+    else if (n.includes('pro')) score += 15;
+    if (!n.includes('preview') && !n.includes('exp') && !n.includes('thinking')) score += 12;
+    if (n.includes('latest')) score += 8;
+    return score;
+  }
+
+  async function discoverActiveGeminiModels(apiKey, forceRefresh = false) {
+    if (!forceRefresh && discoveredModelsCache.length > 0) return discoveredModelsCache;
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`;
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const data = await res.json();
+      const excluded = /(embedding|aqa|tts|live|native-audio|imagen|veo|robotics|computer-use|deep-research|vision-only|bisection)/i;
+      const models = (data.models || [])
+        .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+        .map((m) => String(m.name || '').replace(/^models\//, ''))
+        .filter((name) => /^gemini-/i.test(name) && !excluded.test(name));
+
+      models.sort((a, b) => rankGeminiModel(b) - rankGeminiModel(a));
+      discoveredModelsCache = Array.from(new Set(models));
+      if (discoveredModelsCache.length > 0) {
+        populateModelDropdown(discoveredModelsCache.slice(0, 12));
+      }
+      return discoveredModelsCache;
+    } catch {
+      return [];
     }
   }
 
@@ -645,18 +699,32 @@
     return svg;
   }
 
-  async function callBrowserGemini(parts, { systemInstruction = '', temperature = 0.65 } = {}) {
+  async function callBrowserGemini(parts, { systemInstruction = '', temperature = 0.65, forceDiscover = false } = {}) {
     const apiKey = getSavedGeminiKey();
     if (!apiKey || apiKey.length < 10) {
       const err = new Error('Đang chạy trên web tĩnh (GitHub Pages). Vui lòng dán Google Gemini API Key miễn phí vào ô "🔑 Gemini API Key" phía trên rồi bấm Lưu để dùng AI ngay!');
       err.code = 'NEED_BROWSER_KEY';
       throw err;
     }
+
     const preferred = getSavedGeminiModel();
-    const candidates = Array.from(new Set([preferred, 'gemini-2.5-flash', 'gemini-2.0-flash']));
+    const liveModels = await discoverActiveGeminiModels(apiKey, forceDiscover || preferred === 'auto');
+    const queue = [];
+    if (preferred && preferred !== 'auto') queue.push(preferred);
+    liveModels.forEach((m) => { if (!queue.includes(m)) queue.push(m); });
+    // Safety net defaults if /models list was empty
+    ['gemini-3.8-flash', 'gemini-3.0-flash', 'gemini-2.5-flash', 'gemini-flash-latest'].forEach((m) => {
+      if (!queue.includes(m)) queue.push(m);
+    });
+
+    const tried = new Set();
     let lastErr = null;
 
-    for (const model of candidates) {
+    for (let i = 0; i < queue.length && tried.size < 8; i++) {
+      const model = queue[i];
+      if (!model || tried.has(model)) continue;
+      tried.add(model);
+
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const payload = {
         contents: [{ role: 'user', parts }],
@@ -677,7 +745,14 @@
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         const msg = data?.error?.message || `HTTP ${res.status}`;
-        if (res.status === 404 || /NOT_FOUND|not found/i.test(msg)) {
+        // If Google suggests a replacement model in the error message, prioritize it next!
+        const suggested = msg.match(/use\s+models\/([a-z0-9._-]+)/i);
+        if (suggested && suggested[1] && !tried.has(suggested[1])) {
+          queue.splice(i + 1, 0, suggested[1]);
+        }
+        const isModelUnavailable = res.status === 404
+          || /NOT_FOUND|not found|no longer available|deprecated|not supported for generateContent/i.test(msg);
+        if (isModelUnavailable) {
           lastErr = new Error(msg);
           continue;
         }
@@ -689,11 +764,19 @@
         }
         throw new Error('Lỗi Gemini API: ' + msg);
       }
+
       const txt = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
       if (!txt) throw new Error('Gemini không trả về dữ liệu (có thể bị chặn bộ lọc an toàn).');
-      return { parsed: extractJsonLoose(txt), usedModel: model };
+
+      // Remember working model if user had an old deprecated model saved
+      if (preferred !== 'auto' && model !== preferred) {
+        saveGeminiSettings(apiKey, model);
+      } else {
+        syncGeminiKeyUI(model);
+      }
+      return { parsed: extractJsonLoose(txt), usedModel: model, discoveredCount: liveModels.length };
     }
-    throw lastErr || new Error('Không gọi được model Gemini nào khả dụng.');
+    throw lastErr || new Error('Không tìm thấy model Gemini khả dụng cho API Key này.');
   }
 
   async function tryBackendJson(endpoint, bodyObj) {
@@ -1663,11 +1746,16 @@ Trả về JSON tiếng Việt:
           return;
         }
         saveGeminiSettings(key, model);
-        if (msg) { msg.textContent = `Đang kiểm tra kết nối tới ${model}...`; msg.className = 'text-[11px] text-[var(--muted-foreground)]'; }
+        discoveredModelsCache = [];
+        if (msg) { msg.textContent = 'Đang tự động dò danh sách model Gemini đang mở cho API Key của bạn...'; msg.className = 'text-[11px] text-[var(--muted-foreground)]'; }
         btnSaveKey.disabled = true;
         try {
-          const { usedModel } = await callBrowserGemini([{ text: 'Trả về JSON: {"ok":true}' }], { temperature: 0.1 });
-          if (msg) { msg.textContent = `✓ Kết nối Google Gemini (${usedModel}) thành công! Sẵn sàng tạo Anime AI, Quét Bản Quyền & Soi Contact Sheet.`; msg.className = 'text-[11px] text-emerald-400 font-medium'; }
+          const { usedModel, discoveredCount } = await callBrowserGemini([{ text: 'Trả về JSON: {"ok":true}' }], { temperature: 0.1, forceDiscover: true });
+          if (msg) {
+            const extra = discoveredCount ? ` (đã tự dò ${discoveredCount} model khả dụng)` : '';
+            msg.textContent = `✓ Kết nối thành công! Đang dùng ${usedModel}${extra}. Sẵn sàng tạo Anime AI, Quét Bản Quyền & Soi Contact Sheet.`;
+            msg.className = 'text-[11px] text-emerald-400 font-medium';
+          }
           bridge.showToast(`Kết nối Gemini (${usedModel}) thành công!`);
         } catch (err) {
           if (msg) { msg.textContent = err.message; msg.className = 'text-[11px] text-red-400'; }
