@@ -1,0 +1,54 @@
+[
+  {
+    "id": "kit_nhu_y_signature",
+    "name": "Như Ý Signature (Mặc định)",
+    "isDefault": true,
+    "logoText": "NHƯ Ý STUDIO",
+    "logoCorner": "top-right",
+    "logoOpacity": 0.9,
+    "bgColor": "#12161f",
+    "accentColor": "#fa520f",
+    "textColor": "#ffffff",
+    "antiCheapAi": true,
+    "marqueeText": "Như Ý Edit Studio — Tự dựng video mượt, khớp nhịp và đúng nhận diện thương hiệu."
+  },
+  {
+    "id": "kit_swiss_clean",
+    "name": "Lưới Thụy Sĩ Sáng (Editorial)",
+    "isDefault": true,
+    "logoText": "NHƯ Ý • EDITORIAL",
+    "logoCorner": "top-left",
+    "logoOpacity": 0.95,
+    "bgColor": "#f4f4f0",
+    "accentColor": "#dc2626",
+    "textColor": "#111827",
+    "antiCheapAi": true,
+    "marqueeText": "Trình bày rõ ràng • Tối đa 2 cỡ chữ • Nhiều khoảng trống tinh tế."
+  },
+  {
+    "id": "kit_keynote_blue",
+    "name": "Keynote Xanh Công Nghệ",
+    "isDefault": true,
+    "logoText": "NHƯ Ý TECH",
+    "logoCorner": "top-right",
+    "logoOpacity": 0.88,
+    "bgColor": "#0b1220",
+    "accentColor": "#2563eb",
+    "textColor": "#f8fafc",
+    "antiCheapAi": true,
+    "marqueeText": "Kiến thức dễ hiểu • Ứng dụng ngay trong 5 phút."
+  },
+  {
+    "id": "kit_warm_vlog",
+    "name": "Vlog Cà Phê Ấm Áp",
+    "isDefault": true,
+    "logoText": "NHƯ Ý VLOG",
+    "logoCorner": "bottom-right",
+    "logoOpacity": 0.82,
+    "bgColor": "#1d1612",
+    "accentColor": "#f59e0b",
+    "textColor": "#fffbeb",
+    "antiCheapAi": true,
+    "marqueeText": "Cảm ơn bạn đã ghé thăm góc nhỏ của Như Ý — Chúc bạn một ngày thật bình yên!"
+  }
+]

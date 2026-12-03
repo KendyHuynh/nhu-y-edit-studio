@@ -1,0 +1,21 @@
+{
+  "name": "nhu-y-edit-studio",
+  "version": "1.1.0",
+  "description": "Như Ý Edit Studio — Ứng dụng tự dựng video chuẩn Motion Studio (Spring Physics, lưới nhịp BPM, Brand Kit, tự chấm 8/10, Contact Sheet) tích hợp Firebase Firestore & dữ liệu mẫu.",
+  "type": "module",
+  "scripts": {
+    "dev": "npx -y serve public -l 5173",
+    "seed:firebase": "node data/seed-firestore.mjs",
+    "deploy:firebase": "firebase deploy",
+    "validate": "node -e \"import('node:fs').then(fs=>{const h=fs.readFileSync('public/index.html','utf8');const m=h.match(/<script>([\\s\\S]*?)<\\/script>/);new Function(m[1]);console.log('Syntax OK');})\""
+  },
+  "keywords": [
+    "video-editor",
+    "motion-graphics",
+    "spring-physics",
+    "firebase",
+    "firestore",
+    "vietnamese"
+  ],
+  "license": "MIT"
+}

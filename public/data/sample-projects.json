@@ -1,0 +1,81 @@
+[
+  {
+    "id": "proj_demo_keynote_16x9",
+    "projectTitle": "Giới Thiệu Kênh Như Ý (16:9)",
+    "isSample": true,
+    "aspect": "16:9",
+    "transition": "slide",
+    "transMs": 500,
+    "springFeel": "soft",
+    "bpm": 100,
+    "activeTrackId": "trk_keynote",
+    "autoDuck": true,
+    "duckPercent": 25,
+    "mixer": { "music": 35, "video": 95, "sfx": 72, "master": 92 },
+    "overlays": { "logo": true, "marquee": false, "title": true, "origAudio": true, "subtitle": true, "blackout": false },
+    "titleCfg": {
+      "main": "Tự dựng video mượt trong 5 phút",
+      "sub": "Như Ý Edit Studio • Khớp nhịp & chuyển động lò xo",
+      "style": "brand",
+      "pos": "bottom-left"
+    },
+    "decks": [
+      { "id": "sc_k1", "mediaId": "demo_intro", "name": "Mở đầu Keynote", "trimStart": 0, "trimEnd": 3.6, "filter": "none", "speed": 1, "fit": "cover", "caption": "", "transition": "cut", "transMs": 500, "sfxId": "ding" },
+      { "id": "sc_k2", "mediaId": "demo_metric", "name": "Số liệu Chuẩn 8/10", "trimStart": 0, "trimEnd": 4.8, "filter": "none", "speed": 1, "fit": "cover", "caption": "Tự soi 8 tiêu chí & ảnh Contact Sheet trước khi xuất", "transition": "slide", "transMs": 500, "sfxId": "whoosh" },
+      { "id": "sc_k3", "mediaId": "demo_ocean", "name": "Cảnh Biển Tối Giản", "trimStart": 0, "trimEnd": 3.6, "filter": "bright", "speed": 1, "fit": "cover", "caption": "Chuyển cảnh lò xo rơi đúng tiếng trống kick", "transition": "slide", "transMs": 500, "sfxId": null },
+      { "id": "sc_k4", "mediaId": "demo_outro", "name": "Kết thúc & Kêu gọi", "trimStart": 0, "trimEnd": 3.6, "filter": "none", "speed": 1, "fit": "cover", "caption": "", "transition": "fade", "transMs": 500, "sfxId": "cheer" }
+    ]
+  },
+  {
+    "id": "proj_demo_tiktok_9x16",
+    "projectTitle": "Clip Ngắn TikTok 120 BPM (9:16)",
+    "isSample": true,
+    "aspect": "9:16",
+    "transition": "slide",
+    "transMs": 350,
+    "springFeel": "snappy",
+    "bpm": 120,
+    "activeTrackId": "trk_shorts",
+    "autoDuck": true,
+    "duckPercent": 28,
+    "mixer": { "music": 38, "video": 95, "sfx": 75, "master": 92 },
+    "overlays": { "logo": true, "marquee": false, "title": true, "origAudio": true, "subtitle": true, "blackout": false },
+    "titleCfg": {
+      "main": "3 Bước Edit Không Cần Học",
+      "sub": "Như Ý Shorts • 120 BPM",
+      "style": "brand",
+      "pos": "top-left"
+    },
+    "decks": [
+      { "id": "sc_t1", "mediaId": "demo_intro", "name": "Mở đầu 2 giây", "trimStart": 0, "trimEnd": 2.0, "filter": "none", "speed": 1, "fit": "cover", "caption": "Đừng bỏ qua mẹo dựng video cực nhanh này!", "transition": "cut", "transMs": 350, "sfxId": "kick" },
+      { "id": "sc_t2", "mediaId": "demo_metric", "name": "Điểm tự chấm 8/10", "trimStart": 0, "trimEnd": 3.0, "filter": "bright", "speed": 1, "fit": "cover", "caption": "Bấm 1 nút Khớp lưới nhịp — cắt cảnh đúng phách", "transition": "slide", "transMs": 350, "sfxId": "whoosh" },
+      { "id": "sc_t3", "mediaId": "demo_outro", "name": "Kêu gọi hành động", "trimStart": 0, "trimEnd": 3.0, "filter": "none", "speed": 1, "fit": "cover", "caption": "Lưu lại để áp dụng cho video tiếp theo!", "transition": "zoom", "transMs": 350, "sfxId": "ding" }
+    ]
+  },
+  {
+    "id": "proj_demo_vlog_warm",
+    "projectTitle": "Vlog Cà Phê Cuối Tuần (4:5)",
+    "isSample": true,
+    "aspect": "4:5",
+    "transition": "fade",
+    "transMs": 600,
+    "springFeel": "soft",
+    "bpm": 84,
+    "activeTrackId": "trk_lofi",
+    "autoDuck": true,
+    "duckPercent": 22,
+    "mixer": { "music": 32, "video": 95, "sfx": 65, "master": 90 },
+    "overlays": { "logo": true, "marquee": false, "title": true, "origAudio": true, "subtitle": true, "blackout": false },
+    "titleCfg": {
+      "main": "Buổi Sáng Bình Yên",
+      "sub": "Như Ý Vlog • Góc nhỏ cuối tuần",
+      "style": "keynote",
+      "pos": "bottom-left"
+    },
+    "decks": [
+      { "id": "sc_v1", "mediaId": "demo_coffee", "name": "Cà Phê Thư Giãn", "trimStart": 0, "trimEnd": 4.29, "filter": "warm", "speed": 1, "fit": "cover", "caption": "Một tách cà phê ấm nóng cho buổi sáng nhẹ nhàng", "transition": "cut", "transMs": 600, "sfxId": null },
+      { "id": "sc_v2", "mediaId": "demo_ocean", "name": "Biển Nắng Sáng", "trimStart": 0, "trimEnd": 4.29, "filter": "warm", "speed": 1, "fit": "cover", "caption": "Tận hưởng những phút giây chậm lại cùng thiên nhiên", "transition": "fade", "transMs": 600, "sfxId": null },
+      { "id": "sc_v3", "mediaId": "demo_outro", "name": "Lời chào cuối", "trimStart": 0, "trimEnd": 2.86, "filter": "none", "speed": 1, "fit": "cover", "caption": "Hẹn gặp bạn ở tập Vlog tiếp theo nhé!", "transition": "fade", "transMs": 600, "sfxId": "ding" }
+    ]
+  }
+]

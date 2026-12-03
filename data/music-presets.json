@@ -1,0 +1,56 @@
+[
+  {
+    "id": "trk_keynote",
+    "name": "Keynote Nhịp Chuẩn",
+    "mood": "100 BPM",
+    "desc": "Nhịp 0.6s/phách, hợp giới thiệu & chia sẻ",
+    "bpm": 100,
+    "style": "corporate",
+    "builtin": true
+  },
+  {
+    "id": "trk_shorts",
+    "name": "Nhịp Nhanh Shorts",
+    "mood": "120 BPM",
+    "desc": "0.5s/nhịp chuẩn Motion Studio cho TikTok",
+    "bpm": 120,
+    "style": "upbeat",
+    "builtin": true
+  },
+  {
+    "id": "trk_product",
+    "name": "Review Sáng Sủa",
+    "mood": "110 BPM",
+    "desc": "Gọn gàng, đều nhịp cho video giới thiệu sản phẩm",
+    "bpm": 110,
+    "style": "corporate",
+    "builtin": true
+  },
+  {
+    "id": "trk_lofi",
+    "name": "Vlog Nhẹ Nhàng",
+    "mood": "84 BPM",
+    "desc": "Êm dịu, ấm áp cho vlog & kể chuyện",
+    "bpm": 84,
+    "style": "lofi",
+    "builtin": true
+  },
+  {
+    "id": "trk_piano",
+    "name": "Cảm Xúc Tối Giản",
+    "mood": "76 BPM",
+    "desc": "Piano thoáng, nhiều khoảng lặng dễ nghe",
+    "bpm": 76,
+    "style": "ambient",
+    "builtin": true
+  },
+  {
+    "id": "trk_energy",
+    "name": "Năng Lượng Sáng Tạo",
+    "mood": "128 BPM",
+    "desc": "Nhịp nhanh dứt khoát cho clip giới thiệu 8–15 giây",
+    "bpm": 128,
+    "style": "upbeat",
+    "builtin": true
+  }
+]
