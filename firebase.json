@@ -1,8 +1,17 @@
 {
   "hosting": {
-    "public": "public",
+    "public": ".",
     "ignore": [
       "firebase.json",
+      "firestore.rules",
+      "firestore.indexes.json",
+      ".firebaserc",
+      ".gitignore",
+      ".nojekyll",
+      "package.json",
+      "package-lock.json",
+      "README.md",
+      "data/seed-firestore.mjs",
       "**/.*",
       "**/node_modules/**"
     ],

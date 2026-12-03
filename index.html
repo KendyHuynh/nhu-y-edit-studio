@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Như Ý Edit Studio — Tự Dựng Video Thông Minh</title>
-  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -985,7 +985,7 @@
           <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-2">
             <div class="font-semibold">Dán cấu hình <code>firebaseConfig</code> (JSON) từ Firebase Console</div>
             <p class="text-[var(--muted-foreground)]">
-              Vào Firebase Console → Tạo Project → bật <strong>Firestore Database</strong> &amp; <strong>Authentication (Anonymous)</strong> → Copy <code>firebaseConfig</code> dán vào ô dưới đây (hoặc chỉnh file <code>public/firebase-config.js</code> trong repo GitHub).
+              Vào Firebase Console → Tạo Project → bật <strong>Firestore Database</strong> &amp; <strong>Authentication (Anonymous)</strong> → Copy <code>firebaseConfig</code> dán vào ô dưới đây (hoặc chỉnh file <code>firebase-config.js</code> trong repo GitHub).
             </p>
             <textarea id="firebaseConfigInput" rows="6" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "nhu-y-edit-studio", "storageBucket": "...", "messagingSenderId": "...", "appId": "..."}'
               class="w-full p-2 rounded bg-[var(--card)] border border-[var(--border)] font-mono text-[11px] focus:outline-none focus:border-[var(--primary)]"></textarea>

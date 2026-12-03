@@ -70,7 +70,7 @@ Mở trình duyệt tại `http://localhost:5173`. Ứng dụng chạy ngay lậ
 3. Bấm **`Nạp Data mẫu lên Firestore`** — toàn bộ 6 kịch bản, 4 Brand Kit, 6 nhạc BPM và 3 dự án mẫu sẽ được nạp ngay vào Cloud Firestore.
 
 **Cách 2 — Cấu hình cố định trong repo & nạp bằng CLI:**
-1. Dán cấu hình vào [`public/firebase-config.js`](public/firebase-config.js) và cập nhật Project ID trong [`.firebaserc`](.firebaserc).
+1. Dán cấu hình vào [`firebase-config.js`](firebase-config.js) và cập nhật Project ID trong [`.firebaserc`](.firebaserc).
 2. Triển khai luật Firestore & Hosting:
    ```bash
    npm install -g firebase-tools
