@@ -182,6 +182,9 @@
 
       <!-- Right: Studio Tools (AI Anime, Copyright Shield, Templates, Titles, Brand Kit, 8-Criteria Self-Check + Contact Sheet, Export) -->
       <div class="flex items-center gap-1.5 flex-wrap">
+        <button id="btnOpenAutoVideo" class="px-2.5 py-1 rounded text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm active:scale-95 transition flex items-center gap-1" title="Tự động lên kịch bản, sinh video/ảnh từng cảnh, lồng giọng đọc AI & xuất video hoàn chỉnh trong 1 bấm">
+          <span>🎬 Tự làm Video</span>
+        </button>
         <button id="btnOpenAiAnime" class="px-2.5 py-1 rounded text-xs font-semibold bg-violet-600 hover:bg-violet-500 text-white shadow-sm active:scale-95 transition flex items-center gap-1" title="AI tạo ảnh Anime / Hoạt hình gốc miễn phí — tránh bản quyền YouTube & TikTok">
           <span>✨ AI Anime</span>
         </button>
@@ -1129,9 +1132,14 @@
         <div id="aiAnimeResultsWrap" class="hidden space-y-2.5 pt-2 border-t border-[var(--border)]">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div id="aiAnimeResultNotice" class="text-xs text-emerald-400 font-medium"></div>
-            <button type="button" id="btnAiAddAllToDeck" class="px-3 py-1 rounded bg-red-600 hover:bg-red-500 text-white font-semibold text-xs">
-              + Đưa tất cả lên Deck
-            </button>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="btnAiAddAllToDeck" class="px-3 py-1 rounded bg-red-600 hover:bg-red-500 text-white font-semibold text-xs">
+                + Đưa tất cả lên Deck
+              </button>
+              <button type="button" id="btnAiAnimeMakeVideo" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs">
+                🎬 Tạo Video Hoàn Chỉnh
+              </button>
+            </div>
           </div>
           <div id="aiAnimeResultsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
         </div>
@@ -1210,12 +1218,205 @@
     </div>
   </div>
 
+  <!-- 11. TỰ ĐỘNG LÀM VIDEO HOÀN CHỈNH (1-CLICK AUTO VIDEO + GEMINI VIDEO + VOICE MODEL DOWNLOAD) MODAL -->
+  <div id="modalAutoVideo" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-2">
+        <div>
+          <h2 class="font-bold text-sm flex items-center gap-2">
+            <span>🎬 Tự Động Làm Video Hoàn Chỉnh (1-Click Auto Video)</span>
+            <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-mono text-[11px]">Gemini Video + Ken Burns + AI Voice</span>
+          </h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Lên kịch bản phân cảnh, sinh clip video/ảnh từng cảnh, lồng giọng đọc AI + nhạc nền, chuyển cảnh Cross-fade &amp; xuất file video ngay trên trình duyệt</p>
+        </div>
+        <button data-close-modal="modalAutoVideo" class="px-2 py-1 rounded hover:bg-[var(--content)] text-xs">✕</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto flex-1 space-y-3.5 text-xs">
+        <!-- Source Selector -->
+        <div class="flex items-center gap-2">
+          <button type="button" data-av-source="prompt" data-active="true" class="av-source-btn flex-1 py-1.5 px-2.5 rounded-md text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] transition">
+            ✨ Tự sinh toàn bộ từ Ý tưởng (Gemini AI)
+          </button>
+          <button type="button" data-av-source="deck" data-active="false" class="av-source-btn flex-1 py-1.5 px-2.5 rounded-md text-xs font-medium bg-[var(--content)] text-[var(--muted-foreground)] border border-[var(--border)] transition">
+            🎞️ Ghép từ các cảnh đang có trên Deck
+          </button>
+        </div>
+
+        <!-- Mode A: Prompt -> Storyboard -> Video/Image -> Compose -->
+        <div id="avPromptSection" class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-2.5">
+          <div>
+            <label for="avPromptInput" class="block font-semibold mb-1">Mô tả ý tưởng video của bạn</label>
+            <textarea id="avPromptInput" rows="2" placeholder="Ví dụ: Video kể chuyện 4 cảnh về cô gái trẻ vượt qua áp lực công việc, tìm lại niềm vui bên tách cà phê sáng và đón bình minh rực rỡ..."
+              class="w-full p-2 rounded bg-[var(--card)] border border-[var(--border)] text-xs focus:outline-none focus:border-emerald-500"></textarea>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div>
+              <label for="avStyleSelect" class="block text-[var(--muted-foreground)] mb-1">Phong cách hình ảnh</label>
+              <select id="avStyleSelect" class="w-full px-2 py-1.5 rounded bg-[var(--card)] border border-[var(--border)]">
+                <option value="anime">Anime Nhật Bản (Cel-Shading)</option>
+                <option value="lofi">Lofi Anime Chill / Ấm áp</option>
+                <option value="cartoon2d">Hoạt hình 2D tươi sáng</option>
+                <option value="manga">Truyện tranh / Webtoon màu</option>
+              </select>
+            </div>
+            <div>
+              <label for="avSceneCountSelect" class="block text-[var(--muted-foreground)] mb-1">Số cảnh phân đoạn</label>
+              <select id="avSceneCountSelect" class="w-full px-2 py-1.5 rounded bg-[var(--card)] border border-[var(--border)]">
+                <option value="3">3 cảnh (~14 giây)</option>
+                <option value="4" selected>4 cảnh (~18 giây)</option>
+                <option value="5">5 cảnh (~22 giây)</option>
+                <option value="6">6 cảnh (~28 giây)</option>
+              </select>
+            </div>
+            <div>
+              <label for="avAspectSelect" class="block text-[var(--muted-foreground)] mb-1">Tỉ lệ khung hình</label>
+              <select id="avAspectSelect" class="w-full px-2 py-1.5 rounded bg-[var(--card)] border border-[var(--border)]">
+                <option value="16:9">16:9 Ngang (1280×720 YouTube)</option>
+                <option value="9:16">9:16 Dọc (720×1280 TikTok/Reels)</option>
+                <option value="1:1">1:1 Vuông (720×720 Facebook)</option>
+                <option value="4:5">4:5 Đứng (720×900 Instagram)</option>
+              </select>
+            </div>
+          </div>
+          <label class="flex items-start gap-2 cursor-pointer text-[11px] text-[var(--muted-foreground)] pt-0.5">
+            <input id="avUseGeminiVideoChk" type="checkbox" checked class="accent-emerald-500 mt-0.5" />
+            <span>Ưu tiên gọi model tạo video Gemini (<code>gemini-omni-1.2-flash</code> + polling tiến độ). Nếu API key chưa bật quyền video hoặc hết quota sẽ <strong>tự động fallback mượt</strong> sang Ảnh AI HD + Ken Burns Canvas.</span>
+          </label>
+        </div>
+
+        <!-- Mode B: Deck Summary -->
+        <div id="avDeckSection" class="hidden p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs">
+          <div id="avDeckSummary">Đang kiểm tra các cảnh trên Deck...</div>
+        </div>
+
+        <!-- Voiceover & Downloadable Voice Model Panel -->
+        <div class="p-3 rounded-lg bg-[var(--sidebar)] border border-[var(--border)] space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-semibold">🎙️ Giọng đọc thuyết minh AI &amp; Tải Model Voice</span>
+            <button type="button" id="btnPreviewVoice" class="px-2.5 py-1 rounded bg-[var(--card)] border border-[var(--border)] hover:border-emerald-500 text-[11px] font-medium">🔊 Nghe thử</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label for="avVoiceEngineSelect" class="block text-[var(--muted-foreground)] mb-1">Nguồn giọng đọc</label>
+              <select id="avVoiceEngineSelect" class="w-full px-2 py-1.5 rounded bg-[var(--card)] border border-[var(--border)]">
+                <option value="gemini-tts" selected>Gemini AI Voice (Tự nhiên, ghi thẳng vào video)</option>
+                <option value="offline-mms">Model Voice Offline tải về máy (Tiếng Việt, ghi vào video)</option>
+                <option value="webspeech">Giọng trình duyệt Web Speech (vi-VN nghe thử)</option>
+                <option value="none">Không lồng giọng đọc</option>
+              </select>
+            </div>
+            <div id="avGeminiVoiceWrap">
+              <label for="avGeminiVoiceSelect" class="block text-[var(--muted-foreground)] mb-1">Chọn giọng Gemini AI</label>
+              <select id="avGeminiVoiceSelect" class="w-full px-2 py-1.5 rounded bg-[var(--card)] border border-[var(--border)]"></select>
+            </div>
+          </div>
+
+          <!-- Offline Downloadable Voice Model Box (Xenova/mms-tts-vie) -->
+          <div id="avOfflineModelWrap" class="hidden p-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="font-semibold">Model Voice Tiếng Việt Offline (<code>Xenova/mms-tts-vie</code>)</div>
+                <div class="text-[11px] text-[var(--muted-foreground)]">Tải 1 lần lưu thẳng trong trình duyệt — chạy không cần API key &amp; xuất kèm giọng đọc trong file video</div>
+              </div>
+              <span id="avOfflineModelBadge" class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 font-mono text-[10px] font-semibold">Chưa tải model</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="btnDownloadVoiceModel" class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] transition">⬇ Tải Model Voice Offline</button>
+              <button type="button" id="btnClearVoiceModel" class="px-2.5 py-1.5 rounded bg-[var(--content)] border border-[var(--border)] text-red-400 text-[11px]">Xóa cache</button>
+              <span id="avOfflineModelStatus" class="text-[11px] text-[var(--muted-foreground)]"></span>
+            </div>
+            <div id="avVoiceDownloadBarWrap" class="hidden w-full h-2 rounded-full bg-[var(--content)] overflow-hidden border border-[var(--border)]">
+              <div id="avVoiceDownloadBar" class="h-full bg-emerald-500 transition-all duration-150" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Music & Subtitles Row -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1.5">
+            <label for="avMusicModeSelect" class="block font-semibold">🎵 Nhạc nền (tự hạ nhạc khi có giọng đọc)</label>
+            <select id="avMusicModeSelect" class="w-full px-2 py-1.5 rounded bg-[var(--card)] border border-[var(--border)]">
+              <option value="ambient" selected>Nhạc nền Ambient/Chill tự tạo (Sạch BQ)</option>
+              <option value="custom">Tải file nhạc riêng (.mp3 / .wav)</option>
+              <option value="none">Không chèn nhạc nền</option>
+            </select>
+            <div id="avCustomMusicWrap" class="hidden pt-1 space-y-1">
+              <input id="avCustomMusicFile" type="file" accept="audio/mp3,audio/mpeg,audio/wav,audio/*" class="text-[11px] w-full" />
+              <div id="avCustomMusicLabel" class="text-[10px] text-[var(--muted-foreground)]">Chưa chọn file nhạc</div>
+            </div>
+          </div>
+
+          <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] flex flex-col justify-between gap-2">
+            <div class="font-semibold">💬 Phụ đề &amp; Hiệu ứng dựng hình</div>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="avShowSubtitlesChk" type="checkbox" checked class="accent-emerald-500" />
+              <span>Tự động vẽ phụ đề nền mờ, tự xuống dòng cuối khung hình</span>
+            </label>
+            <div class="text-[11px] text-[var(--muted-foreground)]">Tự động thêm Ken Burns (zoom/pan mượt) + Cross-fade 0.65s giữa các cảnh.</div>
+          </div>
+        </div>
+
+        <!-- Error Box -->
+        <div id="avErrorBox" class="hidden p-2.5 rounded-lg border border-red-500/40 bg-red-500/10 text-red-400 text-xs"></div>
+
+        <!-- Main Action Button -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <span class="text-[11px] text-[var(--muted-foreground)]">Xuất trực tiếp trên trình duyệt (WebM VP9/VP8 + Opus), không cần máy chủ backend</span>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btnCancelAutoVideo" class="hidden px-3 py-2 rounded-lg bg-[var(--content)] border border-red-500/40 text-red-400 font-semibold">Hủy</button>
+            <button type="button" id="btnStartAutoVideo" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow-md active:scale-95 transition">
+              🎬 Tạo Video Hoàn Chỉnh
+            </button>
+          </div>
+        </div>
+
+        <!-- Progress & Per-Scene Status -->
+        <div id="avProgressWrap" class="hidden p-3 rounded-lg bg-[var(--sidebar)] border border-[var(--border)] space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span id="avProgressText" class="font-medium text-[var(--foreground)]">Đang khởi tạo...</span>
+            <span id="avProgressPct" class="font-mono font-bold text-emerald-400">0%</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-[var(--content)] overflow-hidden border border-[var(--border)]">
+            <div id="avProgressBar" class="h-full bg-emerald-500 transition-all duration-150" style="width: 0%"></div>
+          </div>
+          <div id="avSceneStatusList" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5"></div>
+        </div>
+
+        <!-- Completed Video Preview Player & Download -->
+        <div id="avResultBox" class="hidden p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/35 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-emerald-400">🎉 Video Hoàn Chỉnh Đã Sẵn Sàng!</div>
+              <div id="avResultMeta" class="font-mono text-[11px] text-[var(--muted-foreground)]"></div>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button type="button" id="btnPushAutoScenesToDeck" class="px-3 py-1.5 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] font-semibold text-xs">+ Đưa cảnh vào Deck</button>
+              <a id="btnDownloadAutoVideo" download="nhu-y-auto-video.webm" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs inline-block">⬇ Tải Video Về Máy</a>
+            </div>
+          </div>
+          <div class="rounded-lg overflow-hidden bg-black border border-[var(--border)] flex items-center justify-center">
+            <video id="autoVideoPlayer" controls playsinline class="max-h-[320px] w-full object-contain"></video>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-4 py-2.5 border-t border-[var(--border)] flex justify-end bg-[var(--sidebar)]">
+        <button data-close-modal="modalAutoVideo" class="px-4 py-1.5 rounded bg-[var(--content)] border border-[var(--border)] text-xs font-medium">Đóng</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toastBox" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200 px-3.5 py-2 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-xs font-semibold shadow-xl"></div>
 
   <script src="./firebase-config.js"></script>
   <script src="./js/firebase-service.js"></script>
   <script src="./js/ai-copyright-studio.js"></script>
+  <script src="./js/voice-studio.js"></script>
+  <script src="./js/gemini-video-pipeline.js"></script>
+  <script src="./js/auto-video-composer.js"></script>
+  <script src="./js/auto-video-ui.js"></script>
   <!-- ==================== CORE ENGINE ==================== -->
   <script>
   (function () {
@@ -4384,6 +4585,17 @@
           setAspectRatio,
         });
         renderAll();
+      }
+      if (window.nhuYAutoVideoUI) {
+        window.nhuYAutoVideoUI.init({
+          state,
+          createThumbnailForMedia,
+          addMediaToDeck,
+          setAspectRatio,
+          renderAll,
+          showToast,
+          drawSceneToCanvas: drawSceneContent,
+        });
       }
       requestAnimationFrame(renderLoop);
     }
