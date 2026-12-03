@@ -64,7 +64,10 @@ export function parseCliArgs(argv) {
     maxTotalScenes: SAFETY_DEFAULTS.maxTotalScenes,
     fps: SAFETY_DEFAULTS.defaultFps,
     apiKey: process.env.GEMINI_API_KEY || '',
-    videoModel: process.env.GEMINI_VIDEO_MODEL || 'gemini-omni-1.2-flash',
+    model: (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim(),
+    videoModel: (process.env.GEMINI_VIDEO_MODEL || 'gemini-omni-1.2-flash').trim(),
+    maxRetries: Math.max(0, Math.min(20, Math.floor(Number(process.env.AI_MAX_RETRIES ?? 5)))),
+    retryDelays: (process.env.AI_RETRY_DELAYS_SEC || '5,10,20,30,45').trim(),
     useVideoModel: false,
     voice: 'none', // 'none' | 'gemini-tts'
     geminiVoice: 'Aoede',
@@ -123,7 +126,10 @@ export function parseCliArgs(argv) {
       case 'max-total-scenes': opts.maxTotalScenes = Math.max(1, Math.min(60, Math.floor(Number(val) || SAFETY_DEFAULTS.maxTotalScenes))); break;
       case 'fps': opts.fps = Math.max(15, Math.min(60, Math.floor(Number(val) || 30))); break;
       case 'api-key': opts.apiKey = String(val || '').trim(); break;
+      case 'model': opts.model = String(val || 'gemini-3.8-flash').trim(); break;
       case 'video-model': opts.videoModel = String(val || 'gemini-omni-1.2-flash').trim(); break;
+      case 'max-retries': opts.maxRetries = Math.max(0, Math.min(20, Math.floor(Number(val ?? 5)))); break;
+      case 'retry-delays': opts.retryDelays = String(val || '5,10,20,30,45').trim(); break;
       case 'use-video-model': opts.useVideoModel = true; break;
       case 'voice': opts.voice = String(val || 'none').trim(); break;
       case 'gemini-voice': opts.geminiVoice = String(val || 'Aoede').trim(); break;

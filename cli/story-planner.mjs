@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import { ASPECT_PRESETS, SAFETY_DEFAULTS } from './config.mjs';
 import { writeJsonAtomic } from './tracker.mjs';
+import { executePinnedModelWithRetry, ModelOverloadPausedError } from './retry-policy.mjs';
 
 const STYLE_PALETTES = {
   anime:     { primary: '#1e3a8a', secondary: '#38bdf8', accent: '#f97316', mood_bg: '#0f172a', lighting: 'ánh sáng cel-shading tương phản rõ, viền sáng ấm' },
@@ -36,68 +37,50 @@ function extractJson(text) {
   }
 }
 
-export async function discoverLiveGeminiModels(apiKey) {
-  try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`);
-    if (!res.ok) return [];
-    const data = await res.json();
-    const excluded = /(embedding|aqa|tts|live|native-audio|imagen|veo|robotics|computer-use|deep-research)/i;
-    const list = (data.models || [])
-      .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-      .map((m) => String(m.name || '').replace(/^models\//, ''))
-      .filter((name) => /^gemini-/i.test(name) && !excluded.test(name));
+/**
+ * Gọi ĐÚNG 1 model cố định duy nhất (`pinnedModel`).
+ * Khi gặp quá tải tạm thời (high demand / 429 / 503): KHÔNG đổi model khác,
+ * chuyển sang trạng thái `waiting` và thử lại theo backoff có kiểm soát.
+ */
+export async function callGeminiJsonNode(apiKey, promptText, systemInstruction = '', temperature = 0.7, options = {}) {
+  const pinnedModel = String(options.pinnedModel || process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim();
+  const tracker = options.tracker || null;
+  const sceneId = options.sceneId || null;
 
-    list.sort((a, b) => {
-      const va = parseFloat((a.match(/gemini-(\d+(?:\.\d+)?)/) || [, '1'])[1]);
-      const vb = parseFloat((b.match(/gemini-(\d+(?:\.\d+)?)/) || [, '1'])[1]);
-      const sa = va * 100 + (a.includes('flash') ? 35 : 10) + (a.includes('preview') ? 0 : 12);
-      const sb = vb * 100 + (b.includes('flash') ? 35 : 10) + (b.includes('preview') ? 0 : 12);
-      return sb - sa;
-    });
-    return list;
-  } catch {
-    return [];
-  }
-}
+  return executePinnedModelWithRetry({
+    model: pinnedModel,
+    sceneId,
+    maxRetries: options.maxRetries ?? 5,
+    retryDelaysSec: options.retryDelays ?? '5,10,20,30,45',
+    signal: options.signal || null,
+    sleepFn: options.sleepFn || null,
+    onWaiting: (info) => tracker?.markWaiting(info),
+    onResumed: (info) => tracker?.markResumedFromWait(info),
+    fn: async () => {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(pinnedModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const body = {
+        contents: [{ role: 'user', parts: [{ text: promptText }] }],
+        generationConfig: { temperature, responseMimeType: 'application/json' },
+      };
+      if (systemInstruction) body.systemInstruction = { parts: [{ text: systemInstruction }] };
 
-export async function callGeminiJsonNode(apiKey, promptText, systemInstruction = '', temperature = 0.7) {
-  const live = await discoverLiveGeminiModels(apiKey);
-  const queue = Array.from(new Set([...live, 'gemini-3.8-flash', 'gemini-3.0-flash', 'gemini-2.5-flash']));
-  const tried = new Set();
-  let lastErr = null;
-
-  for (let i = 0; i < queue.length && tried.size < 6; i++) {
-    const model = queue[i];
-    if (!model || tried.has(model)) continue;
-    tried.add(model);
-
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const body = {
-      contents: [{ role: 'user', parts: [{ text: promptText }] }],
-      generationConfig: { temperature, responseMimeType: 'application/json' },
-    };
-    if (systemInstruction) body.systemInstruction = { parts: [{ text: systemInstruction }] };
-
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const msg = data?.error?.message || `HTTP ${res.status}`;
-      const sug = msg.match(/use\s+models\/([a-z0-9._-]+)/i);
-      if (sug && sug[1] && !tried.has(sug[1])) queue.splice(i + 1, 0, sug[1]);
-      if (res.status === 404 || /NOT_FOUND|not found|no longer available|deprecated/i.test(msg)) {
-        lastErr = new Error(msg);
-        continue;
+      const fetchFn = options.fetchFn || fetch;
+      const res = await fetchFn(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data?.error?.message || `HTTP ${res.status}`;
+        const err = new Error(`Model ${pinnedModel} báo lỗi (${res.status}): ${msg}`);
+        err.status = res.status;
+        throw err;
       }
-      throw new Error(`Gemini API lỗi (${res.status}): ${msg}`);
-    }
-    const txt = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
-    return { parsed: extractJson(txt), model };
-  }
-  throw lastErr || new Error('Không tìm thấy model Gemini khả dụng.');
+      const txt = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+      return { parsed: extractJson(txt), model: pinnedModel };
+    },
+  });
 }
 
 /**
@@ -355,12 +338,23 @@ Trả về ĐÚNG JSON:
 }`;
 
     try {
-      tracker?.log('info', 'Đang gọi Google Gemini API để lập dàn ý đa phần & phân rã cảnh...');
-      const { parsed, model } = await callGeminiJsonNode(opts.apiKey, prompt, sys, 0.72);
+      const pinnedModel = tracker?.state?.pinned_model || opts.model || 'gemini-3.8-flash';
+      tracker?.log('info', `Đang gọi Google Gemini API (model cố định: ${pinnedModel}) để lập dàn ý đa phần & phân rã cảnh...`);
+      const { parsed, model } = await callGeminiJsonNode(opts.apiKey, prompt, sys, 0.72, {
+        pinnedModel,
+        maxRetries: opts.maxRetries,
+        retryDelays: opts.retryDelays,
+        tracker,
+        fetchFn: opts.fetchFn,
+        sleepFn: opts.sleepFn,
+      });
       const normalized = normalizeAndClampStoryboard({ ...parsed, planner_model: model }, opts);
       writeJsonAtomic(storyboardPath, normalized);
       return normalized;
     } catch (err) {
+      if (err instanceof ModelOverloadPausedError || err?.code === 'MODEL_OVERLOAD_PAUSED') {
+        throw err;
+      }
       tracker?.log('warn', `Không gọi được Gemini Story Planner (${err.message}) -> Chuyển sang bộ lập dàn ý offline.`);
     }
   }

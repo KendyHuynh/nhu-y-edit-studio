@@ -699,7 +699,7 @@
     return svg;
   }
 
-  async function callBrowserGemini(parts, { systemInstruction = '', temperature = 0.65, forceDiscover = false } = {}) {
+  async function callBrowserGemini(parts, { systemInstruction = '', temperature = 0.65, forceDiscover = false, onWaiting = null } = {}) {
     const apiKey = getSavedGeminiKey();
     if (!apiKey || apiKey.length < 10) {
       const err = new Error('Đang chạy trên web tĩnh (GitHub Pages). Vui lòng dán Google Gemini API Key miễn phí vào ô "🔑 Gemini API Key" phía trên rồi bấm Lưu để dùng AI ngay!');
@@ -708,24 +708,17 @@
     }
 
     const preferred = getSavedGeminiModel();
-    const liveModels = await discoverActiveGeminiModels(apiKey, forceDiscover || preferred === 'auto');
-    const queue = [];
-    if (preferred && preferred !== 'auto') queue.push(preferred);
-    liveModels.forEach((m) => { if (!queue.includes(m)) queue.push(m); });
-    // Safety net defaults if /models list was empty
-    ['gemini-3.8-flash', 'gemini-3.0-flash', 'gemini-2.5-flash', 'gemini-flash-latest'].forEach((m) => {
-      if (!queue.includes(m)) queue.push(m);
-    });
+    const liveModels = (preferred && preferred !== 'auto' && !forceDiscover)
+      ? discoveredModelsCache
+      : await discoverActiveGeminiModels(apiKey, forceDiscover || preferred === 'auto');
 
-    const tried = new Set();
-    let lastErr = null;
+    // Chốt ĐÚNG 1 model duy nhất — KHÔNG tự ý đổi model khác khi gặp lỗi quá tải (high demand / 429 / 503)
+    const pinnedModel = (preferred && preferred !== 'auto')
+      ? preferred
+      : (liveModels[0] || 'gemini-3.8-flash');
 
-    for (let i = 0; i < queue.length && tried.size < 8; i++) {
-      const model = queue[i];
-      if (!model || tried.has(model)) continue;
-      tried.add(model);
-
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const runSingleCall = async () => {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(pinnedModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const payload = {
         contents: [{ role: 'user', parts }],
         generationConfig: {
@@ -745,38 +738,40 @@
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         const msg = data?.error?.message || `HTTP ${res.status}`;
-        // If Google suggests a replacement model in the error message, prioritize it next!
-        const suggested = msg.match(/use\s+models\/([a-z0-9._-]+)/i);
-        if (suggested && suggested[1] && !tried.has(suggested[1])) {
-          queue.splice(i + 1, 0, suggested[1]);
-        }
-        const isModelUnavailable = res.status === 404
-          || /NOT_FOUND|not found|no longer available|deprecated|not supported for generateContent/i.test(msg);
-        if (isModelUnavailable) {
-          lastErr = new Error(msg);
-          continue;
-        }
         if (res.status === 400 || res.status === 403) {
-          throw new Error('Google Gemini API Key không hợp lệ hoặc bị từ chối quyền: ' + msg);
+          const authErr = new Error('Google Gemini API Key không hợp lệ hoặc bị từ chối quyền: ' + msg);
+          authErr.status = res.status;
+          throw authErr;
         }
-        if (res.status === 429) {
-          throw new Error('Đã chạm giới hạn lượt gọi miễn phí tạm thời của Gemini (429). Đợi vài chục giây rồi thử lại nhé.');
-        }
-        throw new Error('Lỗi Gemini API: ' + msg);
+        const apiErr = new Error(`Model ${pinnedModel} (${res.status}): ${msg}`);
+        apiErr.status = res.status;
+        throw apiErr;
       }
 
       const txt = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
       if (!txt) throw new Error('Gemini không trả về dữ liệu (có thể bị chặn bộ lọc an toàn).');
 
-      // Remember working model if user had an old deprecated model saved
-      if (preferred !== 'auto' && model !== preferred) {
-        saveGeminiSettings(apiKey, model);
-      } else {
-        syncGeminiKeyUI(model);
-      }
-      return { parsed: extractJsonLoose(txt), usedModel: model, discoveredCount: liveModels.length };
+      syncGeminiKeyUI(pinnedModel);
+      return { parsed: extractJsonLoose(txt), usedModel: pinnedModel, discoveredCount: liveModels.length };
+    };
+
+    const retryRunner = window.nhuYGeminiVideoPipeline?.executePinnedModelWithRetry;
+    if (typeof retryRunner === 'function') {
+      return retryRunner({
+        model: pinnedModel,
+        maxRetries: 4,
+        retryDelaysSec: [5, 10, 20, 30],
+        onWaiting: (info) => {
+          onWaiting?.(info);
+          bridge?.showToast(`⏳ Model ${info.model} quá tải tạm thời — chờ ${info.waitSeconds}s (lần ${info.attempt}/${info.maxRetries}) rồi tự chạy tiếp...`);
+        },
+        onResumed: (info) => {
+          bridge?.showToast(`✓ Model ${info.model} đã hoạt động bình thường trở lại!`);
+        },
+        fn: runSingleCall,
+      });
     }
-    throw lastErr || new Error('Không tìm thấy model Gemini khả dụng cho API Key này.');
+    return runSingleCall();
   }
 
   async function tryBackendJson(endpoint, bodyObj) {

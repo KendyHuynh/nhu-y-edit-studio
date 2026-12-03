@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { callGeminiJsonNode } from './story-planner.mjs';
+import { executePinnedModelWithRetry, ModelOverloadPausedError } from './retry-policy.mjs';
 
 function hexToRgb(hex, fallback = [20, 30, 50]) {
   const m = String(hex || '').trim().match(/^#?([0-9a-f]{6})$/i);
@@ -24,7 +25,6 @@ function hexToRgb(hex, fallback = [20, 30, 50]) {
 
 /**
  * Tạo ảnh nền nghệ thuật HD định dạng PPM (P6 binary) thuần Node.js — 100% FFmpeg hỗ trợ gốc!
- * Mỗi cảnh có bảng màu nhất quán từ style_bible + ánh sáng bầu trời/mặt trời/đường chân trời khác biệt nhẹ.
  */
 export function writeProceduralScenePpm(filePath, width, height, palette, sceneIdx) {
   const cTop = hexToRgb(palette?.mood_bg, [14, 22, 38]);
@@ -54,7 +54,6 @@ export function writeProceduralScenePpm(filePath, width, height, palette, sceneI
         g = cTop[1] + (cMid[1] - cTop[1]) * k;
         b = cTop[2] + (cMid[2] - cTop[2]) * k;
 
-        // Soft glowing sun/ambient light disc
         const dx = x - sunX;
         const dy = y - sunY;
         const dist = Math.sqrt(dx * dx + dy * dy);
@@ -72,7 +71,6 @@ export function writeProceduralScenePpm(filePath, width, height, palette, sceneI
         b = cTop[2] * (1 - k * 0.45) + cSec[2] * shimmer * 0.16;
       }
 
-      // Subtle cinematic vignette
       const vx = (x / width - 0.5) * 1.6;
       const vy = (ty - 0.5) * 1.6;
       const vig = Math.max(0.58, 1 - (vx * vx + vy * vy) * 0.25);
@@ -86,15 +84,11 @@ export function writeProceduralScenePpm(filePath, width, height, palette, sceneI
   fs.writeFileSync(filePath, Buffer.concat([header, pixels]));
 }
 
-/**
- * Tạo nhạc nền Ambient/Chill 16-bit PCM WAV thuần Node.js (không cần thư viện âm thanh ngoài).
- */
 export function generateAmbientWavFile(filePath, durationSec, sampleRate = 22050) {
   const numSamples = Math.max(sampleRate, Math.ceil((durationSec + 0.5) * sampleRate));
   const dataSize = numSamples * 2;
   const buf = Buffer.alloc(44 + dataSize);
 
-  // WAV RIFF Header (Mono 16-bit PCM)
   buf.write('RIFF', 0);
   buf.writeUInt32LE(36 + dataSize, 4);
   buf.write('WAVE', 8);
@@ -123,14 +117,12 @@ export function generateAmbientWavFile(filePath, durationSec, sampleRate = 22050
     const barLocal = t % barSec;
     const chord = chords[barIdx];
 
-    // Smooth chord envelope
     const env = Math.min(1, barLocal / 0.25) * Math.exp(-barLocal * 0.45);
     let sample = 0;
     for (const freq of chord) {
       sample += Math.sin(2 * Math.PI * freq * t) * 0.12;
       sample += Math.sin(2 * Math.PI * (freq * 0.5) * t) * 0.06;
     }
-    // Fade in / fade out at start & end of video
     const fadeIn = Math.min(1, t / 0.6);
     const fadeOut = Math.min(1, Math.max(0, (durationSec - t) / 1.0));
     const val = Math.max(-0.95, Math.min(0.95, sample * env * fadeIn * fadeOut));
@@ -167,93 +159,131 @@ export function writeSrtSubtitles(filePath, scenes) {
 }
 
 /**
- * Thử gọi model video Gemini (gemini-omni-1.2-flash) kèm polling trạng thái cho CLI.
+ * Gọi đúng 1 model video duy nhất (`videoModel`) với cơ chế chờ `waiting` + backoff có kiểm soát.
+ * KHÔNG đổi sang model khác khi quá tải tạm thời (429 / 503 / high demand).
  */
-async function tryGenerateGeminiVideoCli({ scene, aspect, videoModel, apiKey, outMp4Path, tracker }) {
-  const lroUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(videoModel)}:predictLongRunning?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(lroUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      instances: [{ prompt: `${scene.visual_prompt}. Aspect ${aspect}, smooth motion, no watermark.` }],
-      parameters: { aspectRatio: aspect === '9:16' ? '9:16' : '16:9', durationSeconds: Math.round(scene.duration_sec) },
-    }),
+async function tryGenerateGeminiVideoCli({ scene, aspect, videoModel, apiKey, outMp4Path, opts, tracker }) {
+  return executePinnedModelWithRetry({
+    model: videoModel,
+    sceneId: scene.scene_id,
+    maxRetries: opts.maxRetries,
+    retryDelaysSec: opts.retryDelays,
+    sleepFn: opts.sleepFn || null,
+    onWaiting: (info) => tracker?.markWaiting(info),
+    onResumed: (info) => tracker?.markResumedFromWait(info),
+    fn: async () => {
+      const fetchFn = opts.fetchFn || fetch;
+      const lroUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(videoModel)}:predictLongRunning?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetchFn(lroUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          instances: [{ prompt: `${scene.visual_prompt}. Aspect ${aspect}, smooth motion, no watermark.` }],
+          parameters: { aspectRatio: aspect === '9:16' ? '9:16' : '16:9', durationSeconds: Math.round(scene.duration_sec) },
+        }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        const err = new Error(d?.error?.message || `HTTP ${res.status}`);
+        err.status = res.status;
+        throw err;
+      }
+      const op = await res.json();
+      if (!op.name) throw new Error('API không trả về operation name.');
+
+      const start = Date.now();
+      while (Date.now() - start < 120000) {
+        const pollRes = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/${op.name.replace(/^\/+/, '')}?key=${encodeURIComponent(apiKey)}`);
+        const pollData = await pollRes.json().catch(() => ({}));
+        if (!pollRes.ok) {
+          const pErr = new Error(pollData?.error?.message || `Polling HTTP ${pollRes.status}`);
+          pErr.status = pollRes.status;
+          throw pErr;
+        }
+        if (pollData.done) {
+          if (pollData.error) {
+            const opErr = new Error(pollData.error.message || 'Video job failed');
+            opErr.status = pollData.error.code || 503;
+            throw opErr;
+          }
+          const sample = pollData.response?.generateVideoResponse?.generatedSamples?.[0] || pollData.response?.generatedVideos?.[0];
+          const uri = sample?.video?.uri || sample?.uri;
+          if (!uri) throw new Error('Không tìm thấy URI video trong kết quả.');
+          const sep = uri.includes('?') ? '&' : '?';
+          const dl = await fetchFn(uri.includes('key=') ? uri : `${uri}${sep}key=${encodeURIComponent(apiKey)}`);
+          const arr = Buffer.from(await dl.arrayBuffer());
+          fs.writeFileSync(outMp4Path, arr);
+          return outMp4Path;
+        }
+        tracker?.log('info', `Đang polling video AI cho ${scene.scene_id} (${Math.round((Date.now() - start) / 1000)}s)...`);
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+      const tErr = new Error('Timeout chờ video AI (504).');
+      tErr.status = 504;
+      throw tErr;
+    },
   });
-  if (!res.ok) {
-    const d = await res.json().catch(() => ({}));
-    throw new Error(d?.error?.message || `HTTP ${res.status}`);
-  }
-  const op = await res.json();
-  if (!op.name) throw new Error('API không trả về operation name.');
-
-  const start = Date.now();
-  while (Date.now() - start < 120000) {
-    const pollRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/${op.name.replace(/^\/+/, '')}?key=${encodeURIComponent(apiKey)}`);
-    const pollData = await pollRes.json().catch(() => ({}));
-    if (pollData.done) {
-      if (pollData.error) throw new Error(pollData.error.message || 'Video job failed');
-      const sample = pollData.response?.generateVideoResponse?.generatedSamples?.[0] || pollData.response?.generatedVideos?.[0];
-      const uri = sample?.video?.uri || sample?.uri;
-      if (!uri) throw new Error('Không tìm thấy URI video trong kết quả.');
-      const sep = uri.includes('?') ? '&' : '?';
-      const dl = await fetch(uri.includes('key=') ? uri : `${uri}${sep}key=${encodeURIComponent(apiKey)}`);
-      const arr = Buffer.from(await dl.arrayBuffer());
-      fs.writeFileSync(outMp4Path, arr);
-      return outMp4Path;
-    }
-    tracker?.log('info', `Đang polling video AI cho ${scene.scene_id} (${Math.round((Date.now() - start) / 1000)}s)...`);
-    await new Promise((r) => setTimeout(r, 3000));
-  }
-  throw new Error('Timeout chờ video AI.');
 }
 
 /**
- * Thử tạo giọng đọc WAV cho 1 cảnh qua Gemini TTS (nếu bật --voice gemini-tts).
+ * Tạo giọng đọc WAV trên ĐÚNG 1 model TTS cố định (`ttsModel`) với cơ chế chờ waiting + backoff.
  */
-async function tryGenerateGeminiTtsWav({ text, apiKey, voiceName, outWavPath }) {
-  const models = ['gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'];
-  for (const model of models) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: `Đọc tự nhiên bằng tiếng Việt: ${text}` }] }],
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
-        },
-      }),
-    });
-    if (!res.ok) continue;
-    const data = await res.json().catch(() => ({}));
-    const inline = data?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData || p.inline_data);
-    const audioPart = inline?.inlineData || inline?.inline_data;
-    if (!audioPart?.data) continue;
-    const pcm = Buffer.from(audioPart.data, 'base64');
-    // Wrap 24kHz 16-bit mono PCM into WAV
-    const header = Buffer.alloc(44);
-    header.write('RIFF', 0);
-    header.writeUInt32LE(36 + pcm.length, 4);
-    header.write('WAVE', 8);
-    header.write('fmt ', 12);
-    header.writeUInt32LE(16, 16);
-    header.writeUInt16LE(1, 20);
-    header.writeUInt16LE(1, 22);
-    header.writeUInt32LE(24000, 24);
-    header.writeUInt32LE(48000, 28);
-    header.writeUInt16LE(2, 32);
-    header.writeUInt16LE(16, 34);
-    header.write('data', 36);
-    header.writeUInt32LE(pcm.length, 40);
-    fs.writeFileSync(outWavPath, Buffer.concat([header, pcm]));
-    return outWavPath;
-  }
-  return null;
+async function tryGenerateGeminiTtsWav({ sceneId, text, apiKey, voiceName, outWavPath, opts, tracker }) {
+  const ttsModel = (process.env.GEMINI_TTS_MODEL || 'gemini-2.5-flash-preview-tts').trim();
+  return executePinnedModelWithRetry({
+    model: ttsModel,
+    sceneId,
+    maxRetries: opts.maxRetries,
+    retryDelaysSec: opts.retryDelays,
+    sleepFn: opts.sleepFn || null,
+    onWaiting: (info) => tracker?.markWaiting(info),
+    onResumed: (info) => tracker?.markResumedFromWait(info),
+    fn: async () => {
+      const fetchFn = opts.fetchFn || fetch;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ttsModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetchFn(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: `Đọc tự nhiên bằng tiếng Việt: ${text}` }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
+          },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(data?.error?.message || `TTS HTTP ${res.status}`);
+        err.status = res.status;
+        throw err;
+      }
+      const inline = data?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData || p.inline_data);
+      const audioPart = inline?.inlineData || inline?.inline_data;
+      if (!audioPart?.data) return null;
+      const pcm = Buffer.from(audioPart.data, 'base64');
+      const header = Buffer.alloc(44);
+      header.write('RIFF', 0);
+      header.writeUInt32LE(36 + pcm.length, 4);
+      header.write('WAVE', 8);
+      header.write('fmt ', 12);
+      header.writeUInt32LE(16, 16);
+      header.writeUInt16LE(1, 20);
+      header.writeUInt16LE(1, 22);
+      header.writeUInt32LE(24000, 24);
+      header.writeUInt32LE(48000, 28);
+      header.writeUInt16LE(2, 32);
+      header.writeUInt16LE(16, 34);
+      header.write('data', 36);
+      header.writeUInt32LE(pcm.length, 40);
+      fs.writeFileSync(outWavPath, Buffer.concat([header, pcm]));
+      return outWavPath;
+    },
+  });
 }
 
 /**
- * Chuẩn bị toàn bộ tài nguyên (ảnh/clip, phụ đề SRT, nhạc nền WAV, giọng đọc WAV) cho mọi cảnh.
+ * Chuẩn bị toàn bộ tài nguyên cho mọi cảnh — giữ nguyên 1 model duy nhất, bảo toàn các cảnh đã xong.
  */
 export async function generateAllSceneAssets({ storyboard, jobDir, opts, tracker }) {
   const assetsDir = path.join(jobDir, 'assets');
@@ -262,12 +292,11 @@ export async function generateAllSceneAssets({ storyboard, jobDir, opts, tracker
   const allScenes = storyboard.parts.flatMap((p) => p.scenes);
   const { width, height } = storyboard.resolution;
   const palette = storyboard.style_bible?.color_palette;
+  const pinnedModel = tracker.state.pinned_model || opts.model || 'gemini-3.8-flash';
 
-  // 1. Sinh phụ đề SRT
   const srtPath = path.join(jobDir, 'subtitles.srt');
   writeSrtSubtitles(srtPath, allScenes);
 
-  // 2. Chuẩn bị nhạc nền
   let musicPath = null;
   if (opts.music && opts.music !== 'none') {
     if (opts.music === 'ambient') {
@@ -284,16 +313,15 @@ export async function generateAllSceneAssets({ storyboard, jobDir, opts, tracker
     }
   }
 
-  // 3. Sinh/nạp tài nguyên từng cảnh (có hỗ trợ --resume)
   for (let i = 0; i < allScenes.length; i++) {
     const sc = allScenes[i];
     const tracked = tracker.state.scenes.find((s) => s.scene_id === sc.scene_id);
 
-    // Nếu resume và tài nguyên cảnh đã tồn tại hợp lệ -> bỏ qua nhanh!
-    if (opts.resume && tracked?.asset_path && fs.existsSync(tracked.asset_path)) {
+    // Khi --resume: giữ nguyên & bỏ qua mọi cảnh đã hoàn thành tài nguyên!
+    if (opts.resume && tracked?.asset_path && fs.existsSync(tracked.asset_path) && tracked.status !== 'paused' && tracked.status !== 'failed') {
       sc._assetPath = tracked.asset_path;
       sc._audioPath = tracked.audio_path && fs.existsSync(tracked.audio_path) ? tracked.audio_path : null;
-      tracker.updateStageProgress('scene_assets', Math.round(((i + 1) / allScenes.length) * 100), `Bỏ qua (resume) tài nguyên cảnh ${sc.scene_id}`);
+      tracker.updateStageProgress('scene_assets', Math.round(((i + 1) / allScenes.length) * 100), `Bỏ qua (resume) tài nguyên đã xong: ${sc.scene_id}`);
       continue;
     }
 
@@ -301,12 +329,10 @@ export async function generateAllSceneAssets({ storyboard, jobDir, opts, tracker
 
     let assetPath = null;
     try {
-      // A. Có file tài nguyên truyền sẵn từ --script
       if (sc.asset_path && fs.existsSync(sc.asset_path)) {
         assetPath = path.resolve(sc.asset_path);
       }
 
-      // B. Thử sinh video clip thật bằng Gemini Video nếu bật --use-video-model
       if (!assetPath && opts.useVideoModel && opts.apiKey) {
         const videoOut = path.join(assetsDir, `${sc.scene_id}_ai.mp4`);
         try {
@@ -316,51 +342,55 @@ export async function generateAllSceneAssets({ storyboard, jobDir, opts, tracker
             videoModel: opts.videoModel,
             apiKey: opts.apiKey,
             outMp4Path: videoOut,
+            opts,
             tracker,
           });
         } catch (err) {
-          tracker.log('warn', `Video AI cho ${sc.scene_id} chưa khả dụng (${err.message}) -> fallback tạo khung hình HD.`);
+          // Nếu quá tải hết lượt thử -> tạm dừng (paused, canResume: true), KHÔNG đổi model & KHÔNG xóa cảnh đã xong!
+          if (err instanceof ModelOverloadPausedError) throw err;
+          tracker.log('warn', `Video AI cho ${sc.scene_id} không khả dụng (${err.message}) -> fallback tạo khung hình HD.`);
         }
       }
 
-      // C. Sinh khung hình HD PPM (100% FFmpeg đọc được) + SVG metadata nếu có API key
       if (!assetPath) {
+        // Nếu có API key -> gọi ĐÚNG 1 model cố định (pinnedModel) để vẽ SVG minh họa (có waiting + retry!)
+        if (opts.apiKey && opts.apiKey.length >= 10) {
+          const { parsed } = await callGeminiJsonNode(
+            opts.apiKey,
+            `Create a clean SVG illustration (viewBox="0 0 ${width} ${height}") for: ${sc.visual_prompt}. Return JSON {"svgMarkup":"<svg ...>...</svg>"}`,
+            'Return valid standalone SVG without scripts.',
+            0.6,
+            {
+              pinnedModel,
+              sceneId: sc.scene_id,
+              maxRetries: opts.maxRetries,
+              retryDelays: opts.retryDelays,
+              tracker,
+              fetchFn: opts.fetchFn,
+              sleepFn: opts.sleepFn,
+            }
+          );
+          if (parsed?.svgMarkup && /<svg[\s\S]*<\/svg>/i.test(parsed.svgMarkup)) {
+            fs.writeFileSync(path.join(assetsDir, `${sc.scene_id}.svg`), parsed.svgMarkup, 'utf8');
+          }
+        }
         const ppmPath = path.join(assetsDir, `${sc.scene_id}.ppm`);
         writeProceduralScenePpm(ppmPath, width, height, palette, i + 1);
         assetPath = ppmPath;
-
-        // Tùy chọn lưu thêm bản vẽ SVG từ Gemini nếu có API key
-        if (opts.apiKey && opts.apiKey.length >= 10) {
-          try {
-            const { parsed } = await callGeminiJsonNode(
-              opts.apiKey,
-              `Create a clean SVG illustration (viewBox="0 0 ${width} ${height}") for: ${sc.visual_prompt}. Return JSON {"svgMarkup":"<svg ...>...</svg>"}`,
-              'Return valid standalone SVG without scripts.',
-              0.6
-            );
-            if (parsed?.svgMarkup && /<svg[\s\S]*<\/svg>/i.test(parsed.svgMarkup)) {
-              fs.writeFileSync(path.join(assetsDir, `${sc.scene_id}.svg`), parsed.svgMarkup, 'utf8');
-            }
-          } catch {
-            // PPM đã sẵn sàng đảm bảo render không bị gián đoạn
-          }
-        }
       }
 
-      // D. Sinh giọng đọc thuyết minh WAV nếu bật --voice gemini-tts
       let audioPath = null;
       if (opts.voice === 'gemini-tts' && opts.apiKey && sc.narration) {
         const wavOut = path.join(assetsDir, `${sc.scene_id}_voice.wav`);
-        try {
-          audioPath = await tryGenerateGeminiTtsWav({
-            text: sc.narration,
-            apiKey: opts.apiKey,
-            voiceName: opts.geminiVoice,
-            outWavPath: wavOut,
-          });
-        } catch (vErr) {
-          tracker.log('warn', `Không tạo được giọng TTS cho ${sc.scene_id}: ${vErr.message}`);
-        }
+        audioPath = await tryGenerateGeminiTtsWav({
+          sceneId: sc.scene_id,
+          text: sc.narration,
+          apiKey: opts.apiKey,
+          voiceName: opts.geminiVoice,
+          outWavPath: wavOut,
+          opts,
+          tracker,
+        });
       }
 
       sc._assetPath = assetPath;
@@ -377,7 +407,10 @@ export async function generateAllSceneAssets({ storyboard, jobDir, opts, tracker
         `Đã chuẩn bị tài nguyên cảnh ${i + 1}/${allScenes.length} (${sc.scene_id})`
       );
     } catch (err) {
-      tracker.updateScene(sc.scene_id, { status: 'failed', error: err.message });
+      if (err instanceof ModelOverloadPausedError) {
+        throw err;
+      }
+      tracker.updateScene(sc.scene_id, { status: 'failed', can_resume: true, error: err.message });
       throw err;
     }
   }
